@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, LayoutAnimation } from 'react-native';
 import dayjs from 'dayjs';
 import { dayLabel, getMonth, getDayState, type DayState } from '../lib/calendar';
-import { alpha, createThemedStyles, habitColors, fonts, spacing, radius } from '../lib/theme';
+import { alpha, createHabitStyles, habitColors, fonts, spacing, radius, useHabitTheme } from '../lib/theme';
 import { LiquidFill } from './LiquidFill';
 
 interface HeatmapCalendarProps {
@@ -27,7 +27,8 @@ export function HeatmapCalendar({
   onViewYear,
   onLayoutChange,
 }: HeatmapCalendarProps) {
-  const styles = useStyles();
+  const { activeHabit } = useHabitTheme();
+  const styles = calendarStyles[activeHabit];
   const [isExpanded, setIsExpanded] = useState(false);
   const today = dayjs();
   const todayString = today.format('YYYY-MM-DD');
@@ -104,7 +105,14 @@ export function HeatmapCalendar({
             <View key={wi} style={styles.weekRow}>
               {days.map((cell, ci) => cell.day === null
                 ? <View key={ci} style={styles.cellWrapper} />
-                : <CalendarDay key={ci} {...cell} secondaryHabitName={secondaryHabitName} />
+                : <CalendarDay
+                    key={ci}
+                    {...cell}
+                    secondaryHabitName={secondaryHabitName}
+                    styles={cell.state === 'both' || (cell.state === 'none' && (cell.isToday || cell.isFuture))
+                      ? styles
+                      : calendarStyles.primary}
+                  />
               )}
               {showButton && yearButton}
             </View>
@@ -163,6 +171,7 @@ export function HeatmapCalendar({
 }
 
 interface CalendarDayProps {
+  styles: typeof calendarStyles.primary;
   day: number | null;
   dateStr: string | null;
   state: DayState;
@@ -171,8 +180,7 @@ interface CalendarDayProps {
   secondaryHabitName: string;
 }
 
-const CalendarDay = React.memo(function CalendarDay({ secondaryHabitName, ...dayInfo }: CalendarDayProps) {
-  const styles = useStyles();
+const CalendarDay = React.memo(function CalendarDay({ styles, secondaryHabitName, ...dayInfo }: CalendarDayProps) {
   const active = dayInfo.state !== 'none';
   const missed = !active && !dayInfo.isToday && !dayInfo.isFuture;
   const highlightToday = dayInfo.isToday && !active;
@@ -222,7 +230,7 @@ const CalendarDay = React.memo(function CalendarDay({ secondaryHabitName, ...day
 
 const CELL_SIZE = 36;
 
-const useStyles = createThemedStyles((colors) => ({
+const calendarStyles = createHabitStyles((colors) => ({
   container: {
     marginHorizontal: spacing.lg,
     backgroundColor: colors.surfaceSubtle,

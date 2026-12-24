@@ -13,6 +13,7 @@ import Animated, {
   Easing,
   interpolateColor,
   ReduceMotion,
+  type SharedValue,
   useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
@@ -22,7 +23,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Circle } from 'react-native-svg';
 import { HabitId } from '../types';
-import { alpha, createThemedStyles, habitColors, useHabitTheme, fonts, typography, spacing } from '../lib/theme';
+import { alpha, createHabitStyles, habitColors, useHabitTheme, fonts, typography, spacing } from '../lib/theme';
 
 interface CheckinButtonProps {
   primaryIsCheckedIn: boolean;
@@ -39,6 +40,7 @@ const CORE_SIZE = 186;
 const RING_RADIUS = 99;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const HOLD_DURATION = 3000;
+const FLIP_DURATION = 300;
 
 export function CheckinButton({
   primaryIsCheckedIn,
@@ -48,8 +50,8 @@ export function CheckinButton({
   secondaryStreakCount,
   secondaryHabitName,
 }: CheckinButtonProps) {
-  const styles = useStyles();
-  const { colors, activeHabit, setActiveHabit } = useHabitTheme();
+  const { activeHabit, setActiveHabit } = useHabitTheme();
+  const styles = habitStyles[activeHabit];
   const pulse = useSharedValue(1);
   const holdProgress = useSharedValue(0);
   const lever = useSharedValue(activeHabit === 'primary' ? 0 : 1);
@@ -85,17 +87,18 @@ export function CheckinButton({
   };
 
   const flipOrb = () => {
-    if (flipping.current) return;
     flipping.current = true;
     holdCompleted.current = false;
     holdProgress.value = 0;
     const nextHabit = activeHabit === 'primary' ? 'secondary' : 'primary';
 
-    // Start the theme render on press. Both transforms share one UI-thread clock.
+    // Match the lever to the faces, including when a second tap reverses a turn.
     lever.value = withTiming(nextHabit === 'secondary' ? 1 : 0, {
-      duration: 240,
-      easing: Easing.inOut(Easing.cubic),
-    }, () => scheduleOnRN(finishFlip));
+      duration: FLIP_DURATION,
+      easing: Easing.bezier(0.28, 0.12, 0.72, 0.88),
+    }, (finished) => {
+      if (finished) scheduleOnRN(finishFlip);
+    });
     setActiveHabit(nextHabit);
   };
 
@@ -118,62 +121,43 @@ export function CheckinButton({
     });
   };
 
-  const ringProps = useAnimatedProps(() => ({
-    strokeDashoffset: isCheckedIn ? 0 : RING_CIRCUMFERENCE * (1 - holdProgress.value),
-  }));
-  const orbStyle = useAnimatedStyle(() => {
-    const angle = (lever.value > 0.5 ? lever.value - 1 : lever.value) * 180;
-    return { transform: [{ perspective: 900 }, { rotateY: `${angle}deg` }, { scale: pulse.value }] };
-  });
   const leverStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: lever.value * 40 - 20 }, { rotate: `${lever.value * 50 - 25}deg` }],
   }));
   const fillStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(lever.value, [0, 1], [colors.bg, habitColors.secondary]),
+    backgroundColor: interpolateColor(lever.value, [0, 1], baseColors),
   }));
 
   return (
     <View style={styles.wrapper}>
-      <Animated.View style={orbStyle}>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={habitLabel + ': ' + streakCount + ' day streak. Hold three seconds to check in.'}
-          onPressIn={startHold}
-          onPressOut={cancelHold}
-          pressRetentionOffset={32}
-          activeOpacity={0.95}
-        >
-          <View style={[styles.orb, styles.orbActive]}>
-            <Svg width={ORB_SIZE} height={ORB_SIZE} style={styles.progressRing}>
-              <Circle
-                cx={ORB_SIZE / 2}
-                cy={ORB_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke={alpha(colors.primary, 0.12)}
-                strokeWidth={8}
-              />
-              <AnimatedCircle
-                cx={ORB_SIZE / 2}
-                cy={ORB_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke={colors.primary}
-                strokeWidth={8}
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                animatedProps={ringProps}
-                transform={'rotate(-90 ' + ORB_SIZE / 2 + ' ' + ORB_SIZE / 2 + ')'}
-              />
-            </Svg>
-            <View style={styles.orbCore}>
-              <Text style={styles.orbNumber}>{streakCount}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit style={styles.orbUnit}>{habitLabel}</Text>
-              {isCheckedIn && <Text style={styles.completed}>COMPLETED</Text>}
-            </View>
-          </View>
-        </TouchableOpacity>
-      </Animated.View>
+      <TouchableOpacity
+        style={styles.orbSlot}
+        accessibilityRole="button"
+        accessibilityLabel={habitLabel + ': ' + streakCount + ' day streak. Hold three seconds to check in.'}
+        onPressIn={startHold}
+        onPressOut={cancelHold}
+        pressRetentionOffset={32}
+        activeOpacity={0.95}
+      >
+        <OrbFace
+          habit="primary"
+          habitLabel="Day Streak"
+          streakCount={primaryStreakCount}
+          isCheckedIn={primaryIsCheckedIn}
+          lever={lever}
+          pulse={pulse}
+          holdProgress={holdProgress}
+        />
+        <OrbFace
+          habit="secondary"
+          habitLabel={secondaryHabitName}
+          streakCount={secondaryStreakCount}
+          isCheckedIn={secondaryIsCheckedIn}
+          lever={lever}
+          pulse={pulse}
+          holdProgress={holdProgress}
+        />
+      </TouchableOpacity>
 
       <Pressable
         accessibilityRole="switch"
@@ -199,7 +183,74 @@ export function CheckinButton({
   );
 }
 
-const useStyles = createThemedStyles((colors) => ({
+interface OrbFaceProps {
+  habit: HabitId;
+  habitLabel: string;
+  streakCount: number;
+  isCheckedIn: boolean;
+  lever: SharedValue<number>;
+  pulse: SharedValue<number>;
+  holdProgress: SharedValue<number>;
+}
+
+// Both faces stay mounted. React can update the rest of the theme without
+// replacing the label, count or SVG on the face that's still turning away.
+const OrbFace = React.memo(function OrbFace({
+  habit, habitLabel, streakCount, isCheckedIn, lever, pulse, holdProgress,
+}: OrbFaceProps) {
+  const styles = habitStyles[habit];
+  const offset = habit === 'primary' ? 0 : 1;
+  const faceStyle = useAnimatedStyle(() => {
+    const angle = (lever.value - offset) * 180;
+    if (angle < -90 || angle >= 90) return { opacity: 0 };
+    return {
+      opacity: 1,
+      transform: [{ perspective: 900 }, { rotateY: `${angle}deg` }, { scale: pulse.value }],
+    };
+  });
+  const ringProps = useAnimatedProps(() => ({
+    strokeDashoffset: isCheckedIn ? 0 : RING_CIRCUMFERENCE * (1 - holdProgress.value),
+  }));
+
+  return (
+    <Animated.View
+      style={[styles.orb, styles.orbActive, faceStyle]}
+      renderToHardwareTextureAndroid
+      pointerEvents="none"
+      aria-hidden
+    >
+      <Svg width={ORB_SIZE} height={ORB_SIZE} style={styles.progressRing}>
+        <Circle
+          cx={ORB_SIZE / 2}
+          cy={ORB_SIZE / 2}
+          r={RING_RADIUS}
+          fill="none"
+          stroke={alpha(habitColors[habit], 0.12)}
+          strokeWidth={8}
+        />
+        <AnimatedCircle
+          cx={ORB_SIZE / 2}
+          cy={ORB_SIZE / 2}
+          r={RING_RADIUS}
+          fill="none"
+          stroke={habitColors[habit]}
+          strokeWidth={8}
+          strokeLinecap="round"
+          strokeDasharray={RING_CIRCUMFERENCE}
+          animatedProps={ringProps}
+          transform={'rotate(-90 ' + ORB_SIZE / 2 + ' ' + ORB_SIZE / 2 + ')'}
+        />
+      </Svg>
+      <View style={styles.orbCore}>
+        <Text style={styles.orbNumber}>{streakCount}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={styles.orbUnit}>{habitLabel}</Text>
+        {isCheckedIn && <Text style={styles.completed}>COMPLETED</Text>}
+      </View>
+    </Animated.View>
+  );
+});
+
+const habitStyles = createHabitStyles((colors) => ({
   wrapper: {
     alignItems: 'center',
     marginTop: spacing.xl,
@@ -207,7 +258,9 @@ const useStyles = createThemedStyles((colors) => ({
     minHeight: 302,
     justifyContent: 'center',
   },
+  orbSlot: { width: ORB_SIZE, height: ORB_SIZE },
   orb: {
+    position: 'absolute',
     width: ORB_SIZE,
     height: ORB_SIZE,
     borderRadius: ORB_SIZE / 2,
@@ -329,8 +382,11 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.outlineVariant,
   },
   toggleBaseInside: {
+    backgroundColor: colors.bg,
     width: '100%',
     height: '100%',
     borderRadius: 8,
   },
 }));
+
+const baseColors = [habitStyles.primary.toggleBaseInside.backgroundColor, habitColors.secondary];

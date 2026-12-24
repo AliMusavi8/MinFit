@@ -113,13 +113,19 @@ export function useHabitTheme() {
 }
 
 // Build both sheets once so flipping the orb only switches references.
-export function createThemedStyles<T extends StyleSheet.NamedStyles<T>>(
+export function createHabitStyles<T extends StyleSheet.NamedStyles<T>>(
   build: (colors: typeof green) => T,
 ) {
-  const sheets = {
+  return {
     primary: StyleSheet.create(build(green)),
     secondary: StyleSheet.create(build(purple)),
   };
+}
+
+export function createThemedStyles<T extends StyleSheet.NamedStyles<T>>(
+  build: (colors: typeof green) => T,
+) {
+  const sheets = createHabitStyles(build);
   return function useStyles() {
     return sheets[useHabitTheme().activeHabit];
   };

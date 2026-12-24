@@ -1,8 +1,8 @@
 // ─── MinFit — Local Storage Layer ─────────────────────────────
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { JournalEntry, MinFitBackup, StreakData } from '../types';
-import { calculateStreakStats } from './streak';
+import { HabitId, JournalEntry, MinFitBackup, StreakData } from '../types';
+import { calculateStreakStats, processCheckin } from './streak';
 
 const KEYS = {
 // Legacy key names are retained so existing MinFit data remains available after the rename.
@@ -129,18 +129,34 @@ function migrateStreak(value: Partial<StreakData>): StreakData {
   };
 }
 
+// Revalidate storage on focus, but keep the same immutable snapshot when
+// nothing changed today. A new local day must still refresh dates on focus.
+let lastRead: { raw: string | null; day: string; data: StreakData } | undefined;
+
 export async function getStreak(): Promise<StreakData> {
-  try {
-    const raw = await AsyncStorage.getItem(KEYS.STREAK);
-    if (!raw) return { ...DEFAULT_STREAK };
-    return migrateStreak(JSON.parse(raw) as Partial<StreakData>);
-  } catch {
-    return { ...DEFAULT_STREAK };
-  }
+  const raw = await AsyncStorage.getItem(KEYS.STREAK);
+  const day = new Date().toDateString();
+  if (lastRead?.raw === raw && lastRead.day === day) return lastRead.data;
+
+  // Only an absent key means a fresh install. Never let a failed read or
+  // unrecognized record become a blank history that the next save can persist.
+  const parsed: unknown = raw === null ? DEFAULT_STREAK : JSON.parse(raw);
+  if (!isStreakData(parsed)) throw new Error('Could not read saved streaks.');
+  const data = migrateStreak(parsed);
+  lastRead = { raw, day, data };
+  return data;
 }
 
-export async function saveStreak(streak: StreakData): Promise<void> {
+async function saveStreak(streak: StreakData): Promise<void> {
   await AsyncStorage.setItem(KEYS.STREAK, JSON.stringify(streak));
+}
+
+export async function recordCheckin(habit: HabitId = 'primary'): Promise<StreakData> {
+  // The UI can still be showing its initial state, or a pre-restore snapshot.
+  const current = await getStreak();
+  const updated = processCheckin(current, habit);
+  if (updated !== current) await saveStreak(updated);
+  return updated;
 }
 
 export async function resetStreak(): Promise<StreakData> {

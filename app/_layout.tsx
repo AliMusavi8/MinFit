@@ -13,23 +13,17 @@ import {
   Text,
   TextInput,
   Pressable,
-  LayoutAnimation,
-  Platform,
-  UIManager,
   Animated,
   Easing,
 } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useFonts } from 'expo-font';
-import { colors, fonts, spacing } from '../src/lib/theme';
+import type { HabitId } from '../src/types';
+import { alpha, createThemedStyles, fonts, HabitThemeContext, spacing, useHabitTheme } from '../src/lib/theme';
 
 let defaultFontConfigured = false;
 const DefaultText = Text as typeof Text & { defaultProps?: { style?: unknown } };
 const DefaultTextInput = TextInput as typeof TextInput & { defaultProps?: { style?: unknown } };
-
-if (Platform.OS === 'android') {
-  UIManager.setLayoutAnimationEnabledExperimental?.(true);
-}
 
 // Simple SVG icon components
 function HomeIcon({ focused, color, size = 26 }: { focused: boolean; color: ColorValue; size?: number }) {
@@ -144,12 +138,14 @@ function TabButton({
   onPress,
   onLongPress,
 }: TabButtonProps) {
+  const styles = useStyles();
+  const { colors } = useHabitTheme();
   const openAnim = useRef(new Animated.Value(focused ? 1 : 0)).current;
 
   useEffect(() => {
     Animated.timing(openAnim, {
       toValue: focused ? 1 : 0,
-      duration: 280,
+      duration: 130,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
@@ -202,6 +198,7 @@ function TabButton({
 }
 
 function AppTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
+  const styles = useStyles();
   if (['year', 'guide'].includes(state.routes[state.index]?.name)) return null;
 
   return (
@@ -220,7 +217,6 @@ function AppTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps
             });
 
             if (!focused && !event.defaultPrevented) {
-              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
               navigation.navigate(route.name, route.params);
             }
           };
@@ -243,6 +239,7 @@ function AppTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps
 }
 
 export default function RootLayout() {
+  const habit = React.useState<HabitId>('primary');
   const [fontsLoaded] = useFonts({
     'Nippo-Regular': require('../assets/fonts/Nippo/Fonts/OTF/Nippo-Regular.otf'),
     'Nippo-Medium': require('../assets/fonts/Nippo/Fonts/OTF/Nippo-Medium.otf'),
@@ -260,14 +257,24 @@ export default function RootLayout() {
   }
 
   return (
-    <View style={styles.container}>
+    <HabitThemeContext.Provider value={habit}>
+      <Navigation />
+    </HabitThemeContext.Provider>
+  );
+}
+
+// Let the screens and tab bar consume the palette without rebuilding the navigator.
+const Navigation = React.memo(function Navigation() {
+  return (
+    <View style={{ flex: 1 }}>
       <StatusBar style="light" />
       <Tabs
         tabBar={(props) => <AppTabBar {...props} />}
         screenOptions={{
           headerShown: false,
-          animation: 'fade',
-          sceneStyle: { backgroundColor: colors.bg },
+          animation: 'none',
+          freezeOnBlur: true,
+          sceneStyle: { backgroundColor: 'transparent' },
         }}
       >
         <Tabs.Screen
@@ -303,10 +310,9 @@ export default function RootLayout() {
       </Tabs>
     </View>
   );
-}
+});
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg },
+const useStyles = createThemedStyles((colors) => ({
   tabBar: {
     backgroundColor: colors.bg,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -340,9 +346,9 @@ const styles = StyleSheet.create({
   activePill: {
     ...StyleSheet.absoluteFill,
     borderRadius: 26,
-    backgroundColor: 'rgba(85, 234, 77, 0.13)',
+    backgroundColor: alpha(colors.primary, 0.13),
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.25)',
+    borderColor: colors.primaryGlow,
   },
   tabContent: {
     flexDirection: 'row',
@@ -356,4 +362,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-});
+}));

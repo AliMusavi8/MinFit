@@ -29,6 +29,9 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Test calendar and streak storage
+        run: npm test
+
   release:
     name: Build and publish APK
     if: startsWith(github.ref, 'refs/tags/v')

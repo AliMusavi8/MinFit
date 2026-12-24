@@ -1,17 +1,13 @@
-// ─── MinFit — Monthly Consistency Calendar ─────────────────────────────
-//
-// Redesigned to match reference: monthly calendar grid view
-// with glowing green cells for active days, labeled S M T W T F S
-// Shows current month with "MONTHLY CONSISTENCY" header
-
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, LayoutAnimation } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, TouchableOpacity, LayoutAnimation } from 'react-native';
 import dayjs from 'dayjs';
-import { colors, fonts, typography, spacing, radius } from '../lib/theme';
+import { dayLabel, getMonth, getDayState, type DayState } from '../lib/calendar';
+import { alpha, createHabitStyles, habitColors, fonts, spacing, radius, useHabitTheme } from '../lib/theme';
 import { LiquidFill } from './LiquidFill';
 
 interface HeatmapCalendarProps {
   checkinHistory: string[];
+  secondaryHabitName: string;
   secondaryCheckinHistory?: string[];
   weeks?: number;
   onExpand?: () => void;
@@ -24,22 +20,36 @@ const DAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function HeatmapCalendar({
   checkinHistory,
+  secondaryHabitName,
   secondaryCheckinHistory = [],
   onExpand,
   onCollapse,
   onViewYear,
   onLayoutChange,
 }: HeatmapCalendarProps) {
+  const { activeHabit } = useHabitTheme();
+  const styles = calendarStyles[activeHabit];
   const [isExpanded, setIsExpanded] = useState(false);
   const today = dayjs();
-  const historySet = new Set(checkinHistory);
-  const secondaryHistorySet = new Set(secondaryCheckinHistory);
-  const monthName = today.format('MMMM');
-  const year = today.format('YYYY');
+  const todayString = today.format('YYYY-MM-DD');
+  const monthKey = todayString.slice(0, 7);
+  const weeksList = useMemo(() => {
+    if (!isExpanded) return [];
+    const primary = new Set(checkinHistory);
+    const secondary = new Set(secondaryCheckinHistory);
+    const { weeks } = getMonth(dayjs(monthKey + '-01'));
+    return weeks.map((week) => week.map(({ day, date }) => ({
+      day,
+      dateStr: date,
+      state: date ? getDayState(primary.has(date), secondary.has(date)) : 'none' as const,
+      isToday: date === todayString,
+      isFuture: date !== null && date > todayString,
+    })));
+  }, [isExpanded, todayString, monthKey, checkinHistory, secondaryCheckinHistory]);
 
   const toggleExpanded = () => {
     LayoutAnimation.configureNext({
-      duration: 320,
+      duration: 180,
       create: {
         type: LayoutAnimation.Types.easeInEaseOut,
         property: LayoutAnimation.Properties.opacity,
@@ -60,63 +70,24 @@ export function HeatmapCalendar({
     setIsExpanded(!isExpanded);
   };
 
-  const renderMonthGrid = (monthOffset: number) => {
-    const targetMonth = dayjs().add(monthOffset, 'month');
-    const mName = targetMonth.format('MMMM');
-    const mYear = targetMonth.format('YYYY');
-
-    const daysInMonth = targetMonth.daysInMonth();
-    const firstDayOfMonth = targetMonth.startOf('month').day();
-
-    const cells: Array<{
-      day: number | null;
-      dateStr: string | null;
-      isActive: boolean;
-      isComplete: boolean;
-      isToday: boolean;
-      isFuture: boolean;
-    }> = [];
-
-    // Empty cells before first day
-    for (let i = 0; i < firstDayOfMonth; i++) {
-      cells.push({ day: null, dateStr: null, isActive: false, isComplete: false, isToday: false, isFuture: false });
-    }
-
-    // Day cells
-    for (let d = 1; d <= daysInMonth; d++) {
-      const date = targetMonth.startOf('month').add(d - 1, 'day');
-      const dateStr = date.format('YYYY-MM-DD');
-      const completionCount = Number(historySet.has(dateStr)) + Number(secondaryHistorySet.has(dateStr));
-      cells.push({
-        day: d,
-        dateStr,
-        isActive: completionCount > 0,
-        isComplete: completionCount === 2,
-        isToday: dateStr === dayjs().format('YYYY-MM-DD'),
-        isFuture: date.isAfter(dayjs(), 'day'),
-      });
-    }
-
-    // Pad to complete last row
-    while (cells.length % 7 !== 0) {
-      cells.push({ day: null, dateStr: null, isActive: false, isComplete: false, isToday: false, isFuture: false });
-    }
-
-    // Split into weeks
-    const weeksList: typeof cells[] = [];
-    for (let i = 0; i < cells.length; i += 7) {
-      weeksList.push(cells.slice(i, i + 7));
-    }
+  const renderMonthGrid = () => {
+    const fitsLastWeek = weeksList[weeksList.length - 1][5].day === null;
+    const yearButton = onViewYear && (
+      <View style={styles.yearSlot}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="View yearly consistency"
+          activeOpacity={0.7}
+          style={styles.yearButton}
+          onPress={onViewYear}
+        >
+          <Text adjustsFontSizeToFit numberOfLines={1} style={styles.yearButtonText}>12 MONTHS</Text>
+        </TouchableOpacity>
+      </View>
+    );
 
     return (
-      <View key={monthOffset} style={styles.monthSection}>
-        {/* Month Subheader (only shown in expanded mode or for previous months) */}
-        {monthOffset !== 0 && (
-          <View style={styles.monthSubheader}>
-            <Text style={styles.monthSubheaderText}>{mName} {mYear}</Text>
-          </View>
-        )}
-
+      <View style={styles.monthSection}>
         {/* Day headers */}
         <View style={styles.dayHeaderRow}>
           {DAY_HEADERS.map((label, i) => (
@@ -127,94 +98,31 @@ export function HeatmapCalendar({
         </View>
 
         {/* Calendar grid */}
-        {weeksList.map((week, wi) => (
-          <View key={wi} style={styles.weekRow}>
-            {week.map((cell, ci) => {
-              const showYearButton = Boolean(
-                onViewYear
-                && wi === weeksList.length - 1
-                && ci === week.length - 1
-                && cell.day === null
-                && week[ci - 1]?.day === null
-              );
+        {weeksList.map((week, wi) => {
+          const showButton = yearButton && fitsLastWeek && wi === weeksList.length - 1;
+          const days = showButton ? week.slice(0, -2) : week;
+          return (
+            <View key={wi} style={styles.weekRow}>
+              {days.map((cell, ci) => cell.day === null
+                ? <View key={ci} style={styles.cellWrapper} />
+                : <CalendarDay
+                    key={ci}
+                    {...cell}
+                    secondaryHabitName={secondaryHabitName}
+                    styles={cell.state === 'both' || (cell.state === 'none' && (cell.isToday || cell.isFuture))
+                      ? styles
+                      : calendarStyles.primary}
+                  />
+              )}
+              {showButton && yearButton}
+            </View>
+          );
+        })}
 
-              return (
-                <View key={ci} style={styles.cellWrapper}>
-                  {cell.day !== null ? (
-                    <>
-                      {cell.isActive && <View style={styles.cellGlow} />}
-                      <View
-                        style={[
-                          styles.cell,
-                          cell.isFuture && !cell.isActive && styles.cellFuture,
-                          !cell.isActive && !cell.isToday && !cell.isFuture && styles.cellMissed,
-                        ]}
-                      >
-                        {cell.isToday && !cell.isActive && (
-                          <View collapsable={false} pointerEvents="none" style={styles.cellToday} />
-                        )}
-                        {cell.isActive && (
-                          <LiquidFill
-                            borderRadius={8}
-                            position={cell.isComplete
-                              ? 'full'
-                              : historySet.has(cell.dateStr!) ? 'bottom' : 'top'}
-                          />
-                        )}
-                        <View collapsable={false} pointerEvents="none" style={styles.cellForeground}>
-                          <Text
-                            style={[
-                              styles.cellText,
-                              cell.isComplete && styles.cellTextActive,
-                              cell.isActive && !cell.isComplete && styles.cellTextHalf,
-                              cell.isToday && !cell.isActive && styles.cellTextToday,
-                              cell.isFuture && !cell.isActive && styles.cellTextFuture,
-                              !cell.isActive && !cell.isToday && !cell.isFuture && styles.cellTextMissed,
-                            ]}
-                          >
-                            {cell.day}
-                          </Text>
-                        </View>
-                      </View>
-                    </>
-                  ) : showYearButton ? (
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel="View yearly consistency"
-                      activeOpacity={0.7}
-                      style={styles.yearButton}
-                      onPress={onViewYear}
-                    >
-                      <Text style={styles.yearButtonText}>12 MONTHS</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <View style={styles.cellEmpty} />
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        ))}
-
-        {onViewYear && weeksList[weeksList.length - 1][5].day !== null && (
+        {yearButton && !fitsLastWeek && (
           <View style={styles.weekRow}>
-            {DAY_HEADERS.map((_, index) => (
-              <View key={index} style={styles.cellWrapper}>
-                {index === 6 ? (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="View yearly consistency"
-                    activeOpacity={0.7}
-                    style={styles.yearButton}
-                    onPress={onViewYear}
-                  >
-                    <Text style={styles.yearButtonText}>12 MONTHS</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View style={styles.cellEmpty} />
-                )}
-              </View>
-            ))}
+            <View style={styles.yearSpacer} />
+            {yearButton}
           </View>
         )}
       </View>
@@ -234,8 +142,8 @@ export function HeatmapCalendar({
             <Text style={styles.titleText}>CONSISTENCY</Text>
           </View>
           <View style={styles.monthColumn}>
-            <Text style={styles.monthText}>{monthName}</Text>
-            <Text style={styles.yearText}>{year}</Text>
+            <Text style={styles.monthText}>{today.format('MMMM')}</Text>
+            <Text style={styles.yearText}>{today.year()}</Text>
           </View>
         </View>
         <TouchableOpacity
@@ -243,6 +151,8 @@ export function HeatmapCalendar({
             styles.expandButton,
             isExpanded && styles.collapseButton,
           ]}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: isExpanded }}
           onPress={toggleExpanded}
         >
           <Text style={[
@@ -255,14 +165,72 @@ export function HeatmapCalendar({
       </View>
 
       {/* Render Current Month Grid if Expanded */}
-      {isExpanded && renderMonthGrid(0)}
+      {isExpanded && renderMonthGrid()}
     </View>
   );
 }
 
+interface CalendarDayProps {
+  styles: typeof calendarStyles.primary;
+  day: number | null;
+  dateStr: string | null;
+  state: DayState;
+  isToday: boolean;
+  isFuture: boolean;
+  secondaryHabitName: string;
+}
+
+const CalendarDay = React.memo(function CalendarDay({ styles, secondaryHabitName, ...dayInfo }: CalendarDayProps) {
+  const active = dayInfo.state !== 'none';
+  const missed = !active && !dayInfo.isToday && !dayInfo.isFuture;
+  const highlightToday = dayInfo.isToday && !active;
+
+  return (
+    <View style={styles.cellWrapper}>
+      {active && (
+        <View style={[
+          styles.cellGlow,
+          dayInfo.state === 'secondary' && styles.secondaryGlow,
+          dayInfo.state === 'both' && styles.bothGlow,
+        ]} />
+      )}
+      <View
+        accessible
+        accessibilityLabel={dayInfo.dateStr + ', ' + (dayInfo.isFuture ? 'future' : dayLabel(dayInfo.state, secondaryHabitName))}
+        style={[
+          styles.cell,
+          dayInfo.isFuture && !active && styles.cellFuture,
+          missed && styles.cellMissed,
+        ]}
+      >
+        {highlightToday && (
+          <View collapsable={false} pointerEvents="none" style={styles.cellToday} />
+        )}
+        {active && (
+          <LiquidFill borderRadius={8} state={dayInfo.state} />
+        )}
+        <View collapsable={false} pointerEvents="none" style={styles.cellForeground}>
+          <Text
+            style={[
+              styles.cellText,
+              active && dayInfo.state === 'both' && styles.cellTextActive,
+              active && dayInfo.state !== 'both' && styles.cellTextHalf,
+              highlightToday && styles.cellTextToday,
+              dayInfo.isFuture && !active && styles.cellTextFuture,
+              missed && styles.cellTextMissed,
+            ]}
+          >
+            {dayInfo.day}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+});
+
 const CELL_SIZE = 36;
 
-const styles = StyleSheet.create({
+const calendarStyles = createHabitStyles((colors) => ({
   container: {
     marginHorizontal: spacing.lg,
     backgroundColor: colors.surfaceSubtle,
@@ -311,11 +279,11 @@ const styles = StyleSheet.create({
     lineHeight: 14,
   },
   expandButton: {
-    backgroundColor: 'rgba(85, 234, 77, 0.04)',
+    backgroundColor: alpha(colors.primary, 0.04),
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.25)',
+    borderColor: alpha(colors.primary, 0.25),
     borderRadius: radius.md,
-    width: 100,
+    width: 84,
     height: 38,
     flexDirection: 'row',
     alignItems: 'center',
@@ -338,20 +306,6 @@ const styles = StyleSheet.create({
   },
   monthSection: {
     marginBottom: spacing.md,
-  },
-  monthSubheader: {
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-    paddingBottom: spacing.xs,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  monthSubheaderText: {
-    fontSize: 12,
-    fontWeight: '600',
-    fontFamily: fonts.semibold,
-    color: colors.textSecondary,
-    letterSpacing: 0.5,
   },
   dayHeaderRow: {
     flexDirection: 'row',
@@ -378,19 +332,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cell: {
-    width: CELL_SIZE,
-    height: CELL_SIZE,
+    width: '90%',
+    maxWidth: CELL_SIZE,
+    aspectRatio: 1,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cellGlow: {
     position: 'absolute',
-    width: CELL_SIZE + 6,
-    height: CELL_SIZE + 6,
+    width: '100%',
+    maxWidth: CELL_SIZE + 6,
+    aspectRatio: 1,
     borderRadius: 10,
-    backgroundColor: 'rgba(85, 234, 77, 0.14)',
+    backgroundColor: alpha(habitColors.primary, 0.14),
   },
+  secondaryGlow: {
+    backgroundColor: alpha(habitColors.secondary, 0.14),
+  },
+  bothGlow: { backgroundColor: 'rgba(255, 255, 255, 0.12)' },
   cellToday: {
     position: 'absolute',
     top: 0,
@@ -412,22 +372,27 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 4,
   },
-  cellEmpty: {
-    width: CELL_SIZE,
-    height: CELL_SIZE,
+  yearSpacer: { flex: 5 },
+  yearSlot: {
+    flex: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   yearButton: {
-    width: CELL_SIZE * 2 + spacing.sm,
+    width: '95%',
+    maxWidth: CELL_SIZE * 2 + spacing.sm,
     height: CELL_SIZE,
-    transform: [{ translateX: -(CELL_SIZE + spacing.sm) / 2 }],
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(85, 234, 77, 0.06)',
+    backgroundColor: alpha(colors.primary, 0.06),
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.35)',
+    borderColor: alpha(colors.primary, 0.35),
   },
   yearButtonText: {
+    width: '100%',
+    textAlign: 'center',
+    includeFontPadding: false,
     color: colors.primary,
     fontSize: 11,
     fontFamily: fonts.bold,
@@ -451,23 +416,25 @@ const styles = StyleSheet.create({
     color: '#3E3E4E', // Muted dark grey for future days
   },
   cellTextActive: {
-    color: '#00000E', // Dark text on active green
+    color: colors.bg,
     fontWeight: '700',
   },
   cellTextHalf: {
-    color: '#00000E',
+    color: '#ffffff',
     fontWeight: '700',
-    zIndex: 1,
+    textShadowColor: '#000000',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 3,
   },
   cellTextToday: {
     color: colors.primary,
     fontWeight: '700',
   },
   cellTextFuture: {
-    color: '#2E2E3E',
+    color: colors.textMuted,
   },
   cellTextMissed: {
     color: '#ffffff', // High contrast white text on crimson red
     fontWeight: '700',
   },
-});
+}));

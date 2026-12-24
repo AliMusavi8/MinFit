@@ -1,10 +1,19 @@
 // ─── MinFit — Design System ─────────────────────────────
-// Material 3 inspired dark theme with green primary accent
-// Aligned with reference design specifications
+import { createContext, useContext, type Dispatch, type SetStateAction } from 'react';
+import { StyleSheet } from 'react-native';
+import type { HabitId } from '../types';
 
-export const colors = {
+// History always uses these colors, independently of the selected orb face.
+export const habitColors: Record<HabitId, string> = { primary: '#55ea4d', secondary: '#ba8cff' };
+
+export function alpha(hex: string, opacity: number) {
+  return hex + Math.round(255 * opacity).toString(16).padStart(2, '0');
+}
+
+const green = {
+  orbCore: '#0b160f',
   // Primary palette
-  primary: '#55ea4d',           // Vivid green (Material primary)
+  primary: habitColors.primary,
   primaryContainer: '#32cd32',  // Lime green container
   primaryDark: '#28A428',       // Darker green for pressed states
   primaryLight: '#75ff68',      // Lighter green for highlights
@@ -63,7 +72,64 @@ export const colors = {
   heatmap2: 'rgba(50, 205, 50, 0.4)',
   heatmap3: 'rgba(50, 205, 50, 0.6)',
   heatmap4: '#32CD32',
-} as const;
+};
+
+const purple: typeof green = {
+  ...green,
+  primary: habitColors.secondary,
+  primaryContainer: '#a875f5',
+  primaryDark: '#8252c9',
+  primaryLight: '#d4b4ff',
+  primaryMuted: alpha(habitColors.secondary, 0.15),
+  primaryGlow: alpha(habitColors.secondary, 0.25),
+  orbCore: '#180f26',
+  bg: '#080510',
+  surface: '#160f22',
+  surfaceDim: '#160f22',
+  surfaceContainer: '#251c32',
+  surfaceContainerLow: '#20182b',
+  surfaceContainerHigh: '#30263d',
+  surfaceContainerHighest: '#3c324a',
+  surfaceBright: '#443852',
+  surfaceSubtle: '#151023',
+  bgInput: '#140e22',
+  text: '#eee5fc',
+  textSecondary: '#cfc1e0',
+  textMuted: '#a495b7',
+  textOnPrimary: '#30154e',
+  outlineVariant: '#504160',
+  border: '#2b203f',
+  borderLight: '#413257',
+};
+
+const palettes = { primary: green, secondary: purple };
+export const HabitThemeContext = createContext<[HabitId, Dispatch<SetStateAction<HabitId>>] | null>(null);
+
+export function useHabitTheme() {
+  const state = useContext(HabitThemeContext);
+  if (!state) throw new Error('Habit theme is missing from the root layout.');
+  const [activeHabit, setActiveHabit] = state;
+  return { activeHabit, setActiveHabit, colors: palettes[activeHabit] };
+}
+
+// Build both sheets once so flipping the orb only switches references.
+export function createHabitStyles<T extends StyleSheet.NamedStyles<T>>(
+  build: (colors: typeof green) => T,
+) {
+  return {
+    primary: StyleSheet.create(build(green)),
+    secondary: StyleSheet.create(build(purple)),
+  };
+}
+
+export function createThemedStyles<T extends StyleSheet.NamedStyles<T>>(
+  build: (colors: typeof green) => T,
+) {
+  const sheets = createHabitStyles(build);
+  return function useStyles() {
+    return sheets[useHabitTheme().activeHabit];
+  };
+}
 
 export const spacing = {
   xs: 4,

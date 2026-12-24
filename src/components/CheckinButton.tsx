@@ -1,18 +1,29 @@
 // ─── MinFit — Flippable Two-Habit Check-in Orb ──────────
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   TouchableOpacity,
   Pressable,
   Text,
-  StyleSheet,
   View,
-  Animated,
-  Easing,
 } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  interpolateColor,
+  ReduceMotion,
+  type SharedValue,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Circle } from 'react-native-svg';
 import { HabitId } from '../types';
-import { colors, fonts, typography, spacing } from '../lib/theme';
+import { alpha, createHabitStyles, habitColors, useHabitTheme, fonts, typography, spacing } from '../lib/theme';
 
 interface CheckinButtonProps {
   primaryIsCheckedIn: boolean;
@@ -23,11 +34,13 @@ interface CheckinButtonProps {
   secondaryHabitName: string;
 }
 
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const ORB_SIZE = 224;
 const CORE_SIZE = 186;
 const RING_RADIUS = 99;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const HOLD_DURATION = 3000;
+const FLIP_DURATION = 300;
 
 export function CheckinButton({
   primaryIsCheckedIn,
@@ -37,184 +50,114 @@ export function CheckinButton({
   secondaryStreakCount,
   secondaryHabitName,
 }: CheckinButtonProps) {
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const holdProgress = useRef(new Animated.Value(0)).current;
-  const flipAnim = useRef(new Animated.Value(0)).current;
-  const leverAnim = useRef(new Animated.Value(0)).current;
-  const leverFillAnim = useRef(new Animated.Value(0)).current;
+  const { activeHabit, setActiveHabit } = useHabitTheme();
+  const styles = habitStyles[activeHabit];
+  const pulse = useSharedValue(1);
+  const holdProgress = useSharedValue(0);
+  const lever = useSharedValue(activeHabit === 'primary' ? 0 : 1);
   const holdCompleted = useRef(false);
   const flipping = useRef(false);
-  const [progress, setProgress] = useState(0);
-  const [activeHabit, setActiveHabit] = useState<HabitId>('primary');
 
   const isCheckedIn = activeHabit === 'primary' ? primaryIsCheckedIn : secondaryIsCheckedIn;
   const streakCount = activeHabit === 'primary' ? primaryStreakCount : secondaryStreakCount;
   const habitLabel = activeHabit === 'primary' ? 'Day Streak' : secondaryHabitName;
 
-  useEffect(() => {
-    const pulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.06,
-          duration: 1500,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1500,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
+  useFocusEffect(useCallback(() => {
+    pulse.value = 1;
+    pulse.value = withRepeat(
+      withTiming(1.06, { duration: 1500, easing: Easing.inOut(Easing.sin) }),
+      -1,
+      true,
     );
-    pulse.start();
-    return () => pulse.stop();
-  }, [pulseAnim]);
+    return () => cancelAnimation(pulse);
+  }, [pulse]));
 
-  useEffect(() => () => holdProgress.stopAnimation(), [holdProgress]);
+  useEffect(() => () => {
+    cancelAnimation(holdProgress);
+    cancelAnimation(lever);
+  }, [holdProgress, lever]);
 
-  useEffect(() => {
-    const listenerId = holdProgress.addListener(({ value }) => setProgress(value));
-    return () => holdProgress.removeListener(listenerId);
-  }, [holdProgress]);
-
-  useEffect(() => {
-    const toValue = activeHabit === 'primary' ? 0 : 1;
-    Animated.parallel([
-      Animated.timing(leverAnim, {
-        toValue,
-        duration: 240,
-        easing: Easing.bezier(0.65, 1.35, 0.5, 1),
-        useNativeDriver: true,
-      }),
-      Animated.timing(leverFillAnim, {
-        toValue,
-        duration: 240,
-        easing: Easing.bezier(0.65, 1.35, 0.5, 1),
-        useNativeDriver: false,
-      }),
-    ]).start();
-  }, [activeHabit, leverAnim, leverFillAnim]);
-
-  const cancelHold = useCallback(() => {
+  const cancelHold = () => {
     if (holdCompleted.current) return;
-    holdProgress.stopAnimation();
-    Animated.timing(holdProgress, {
-      toValue: 0,
-      duration: 180,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: false,
-    }).start();
-  }, [holdProgress]);
+    holdProgress.value = withTiming(0, { duration: 180, easing: Easing.out(Easing.quad) });
+  };
 
-  const flipOrb = useCallback(() => {
-    if (flipping.current) return;
+  const finishFlip = () => {
+    flipping.current = false;
+  };
+
+  const flipOrb = () => {
     flipping.current = true;
-    cancelHold();
-    Animated.timing(flipAnim, {
-      toValue: 1,
-      duration: 150,
-      easing: Easing.in(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) {
-        flipping.current = false;
-        return;
-      }
-      setActiveHabit((current) => current === 'primary' ? 'secondary' : 'primary');
-      flipAnim.setValue(-1);
-      Animated.timing(flipAnim, {
-        toValue: 0,
-        duration: 170,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start(() => { flipping.current = false; });
+    holdCompleted.current = false;
+    holdProgress.value = 0;
+    const nextHabit = activeHabit === 'primary' ? 'secondary' : 'primary';
+
+    // Match the lever to the faces, including when a second tap reverses a turn.
+    lever.value = withTiming(nextHabit === 'secondary' ? 1 : 0, {
+      duration: FLIP_DURATION,
+      easing: Easing.bezier(0.28, 0.12, 0.72, 0.88),
+    }, (finished) => {
+      if (finished) scheduleOnRN(finishFlip);
     });
-  }, [cancelHold, flipAnim]);
+    setActiveHabit(nextHabit);
+  };
+
+  const completeHold = () => {
+    holdCompleted.current = true;
+    onCheckin(activeHabit);
+  };
 
   const startHold = () => {
     if (isCheckedIn || flipping.current) return;
     holdCompleted.current = false;
-    holdProgress.stopAnimation();
-    holdProgress.setValue(0);
-    Animated.timing(holdProgress, {
-      toValue: 1,
+    holdProgress.value = 0;
+    // The timer enforces the hold duration even when motion is reduced.
+    holdProgress.value = withTiming(1, {
       duration: HOLD_DURATION,
       easing: Easing.linear,
-      useNativeDriver: false,
-    }).start(({ finished }) => {
-      if (finished && !holdCompleted.current) {
-        holdCompleted.current = true;
-        onCheckin(activeHabit);
-      }
+      reduceMotion: ReduceMotion.Never,
+    }, (finished) => {
+      if (finished) scheduleOnRN(completeHold);
     });
   };
 
-  const rotateY = flipAnim.interpolate({
-    inputRange: [-1, 0, 1],
-    outputRange: ['-90deg', '0deg', '90deg'],
-  });
-
-  const leverRotation = leverAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['-25deg', '25deg'],
-  });
-
-  const leverOffset = leverAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-20, 20],
-  });
-
-  const leverFillColor = leverFillAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [colors.bg, colors.primary],
-  });
+  const leverStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: lever.value * 40 - 20 }, { rotate: `${lever.value * 50 - 25}deg` }],
+  }));
+  const fillStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(lever.value, [0, 1], baseColors),
+  }));
 
   return (
     <View style={styles.wrapper}>
-      <Animated.View
-        style={{ transform: [{ perspective: 900 }, { rotateY }, { scale: pulseAnim }] }}
+      <TouchableOpacity
+        style={styles.orbSlot}
+        accessibilityRole="button"
+        accessibilityLabel={habitLabel + ': ' + streakCount + ' day streak. Hold three seconds to check in.'}
+        onPressIn={startHold}
+        onPressOut={cancelHold}
+        pressRetentionOffset={32}
+        activeOpacity={0.95}
       >
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={habitLabel + ': ' + streakCount + ' day streak. Hold three seconds to check in.'}
-          onPressIn={startHold}
-          onPressOut={cancelHold}
-          pressRetentionOffset={32}
-          activeOpacity={0.95}
-        >
-          <View style={[styles.orb, styles.orbActive]}>
-            <Svg width={ORB_SIZE} height={ORB_SIZE} style={styles.progressRing}>
-              <Circle
-                cx={ORB_SIZE / 2}
-                cy={ORB_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="rgba(85, 234, 77, 0.12)"
-                strokeWidth={8}
-              />
-              <Circle
-                cx={ORB_SIZE / 2}
-                cy={ORB_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke={colors.primary}
-                strokeWidth={8}
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={RING_CIRCUMFERENCE * (1 - progress)}
-                transform={'rotate(-90 ' + ORB_SIZE / 2 + ' ' + ORB_SIZE / 2 + ')'}
-              />
-            </Svg>
-            <View style={styles.orbCore}>
-              <Text style={styles.orbNumber}>{streakCount}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit style={styles.orbUnit}>{habitLabel}</Text>
-              {isCheckedIn && <Text style={styles.completed}>COMPLETED</Text>}
-            </View>
-          </View>
-        </TouchableOpacity>
-      </Animated.View>
+        <OrbFace
+          habit="primary"
+          habitLabel="Day Streak"
+          streakCount={primaryStreakCount}
+          isCheckedIn={primaryIsCheckedIn}
+          lever={lever}
+          pulse={pulse}
+          holdProgress={holdProgress}
+        />
+        <OrbFace
+          habit="secondary"
+          habitLabel={secondaryHabitName}
+          streakCount={secondaryStreakCount}
+          isCheckedIn={secondaryIsCheckedIn}
+          lever={lever}
+          pulse={pulse}
+          holdProgress={holdProgress}
+        />
+      </TouchableOpacity>
 
       <Pressable
         accessibilityRole="switch"
@@ -225,12 +168,7 @@ export function CheckinButton({
         style={styles.toggleContainer}
       >
         <View pointerEvents="none" style={styles.toggleHandleWrapper}>
-          <Animated.View
-            style={[
-              styles.toggleHandle,
-              { transform: [{ translateX: leverOffset }, { rotate: leverRotation }] },
-            ]}
-          >
+          <Animated.View style={[styles.toggleHandle, leverStyle]}>
             <View style={styles.toggleHandleKnob}>
               <View style={styles.toggleHandleKnobHighlight} />
             </View>
@@ -238,16 +176,81 @@ export function CheckinButton({
           </Animated.View>
         </View>
         <View pointerEvents="none" style={styles.toggleBase}>
-          <Animated.View
-            style={[styles.toggleBaseInside, { backgroundColor: leverFillColor }]}
-          />
+          <Animated.View style={[styles.toggleBaseInside, fillStyle]} />
         </View>
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+interface OrbFaceProps {
+  habit: HabitId;
+  habitLabel: string;
+  streakCount: number;
+  isCheckedIn: boolean;
+  lever: SharedValue<number>;
+  pulse: SharedValue<number>;
+  holdProgress: SharedValue<number>;
+}
+
+// Both faces stay mounted. React can update the rest of the theme without
+// replacing the label, count or SVG on the face that's still turning away.
+const OrbFace = React.memo(function OrbFace({
+  habit, habitLabel, streakCount, isCheckedIn, lever, pulse, holdProgress,
+}: OrbFaceProps) {
+  const styles = habitStyles[habit];
+  const offset = habit === 'primary' ? 0 : 1;
+  const faceStyle = useAnimatedStyle(() => {
+    const angle = (lever.value - offset) * 180;
+    if (angle < -90 || angle >= 90) return { opacity: 0 };
+    return {
+      opacity: 1,
+      transform: [{ perspective: 900 }, { rotateY: `${angle}deg` }, { scale: pulse.value }],
+    };
+  });
+  const ringProps = useAnimatedProps(() => ({
+    strokeDashoffset: isCheckedIn ? 0 : RING_CIRCUMFERENCE * (1 - holdProgress.value),
+  }));
+
+  return (
+    <Animated.View
+      style={[styles.orb, styles.orbActive, faceStyle]}
+      renderToHardwareTextureAndroid
+      pointerEvents="none"
+      aria-hidden
+    >
+      <Svg width={ORB_SIZE} height={ORB_SIZE} style={styles.progressRing}>
+        <Circle
+          cx={ORB_SIZE / 2}
+          cy={ORB_SIZE / 2}
+          r={RING_RADIUS}
+          fill="none"
+          stroke={alpha(habitColors[habit], 0.12)}
+          strokeWidth={8}
+        />
+        <AnimatedCircle
+          cx={ORB_SIZE / 2}
+          cy={ORB_SIZE / 2}
+          r={RING_RADIUS}
+          fill="none"
+          stroke={habitColors[habit]}
+          strokeWidth={8}
+          strokeLinecap="round"
+          strokeDasharray={RING_CIRCUMFERENCE}
+          animatedProps={ringProps}
+          transform={'rotate(-90 ' + ORB_SIZE / 2 + ' ' + ORB_SIZE / 2 + ')'}
+        />
+      </Svg>
+      <View style={styles.orbCore}>
+        <Text style={styles.orbNumber}>{streakCount}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={styles.orbUnit}>{habitLabel}</Text>
+        {isCheckedIn && <Text style={styles.completed}>COMPLETED</Text>}
+      </View>
+    </Animated.View>
+  );
+});
+
+const habitStyles = createHabitStyles((colors) => ({
   wrapper: {
     alignItems: 'center',
     marginTop: spacing.xl,
@@ -255,15 +258,17 @@ const styles = StyleSheet.create({
     minHeight: 302,
     justifyContent: 'center',
   },
+  orbSlot: { width: ORB_SIZE, height: ORB_SIZE },
   orb: {
+    position: 'absolute',
     width: ORB_SIZE,
     height: ORB_SIZE,
     borderRadius: ORB_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(85, 234, 77, 0.05)',
+    backgroundColor: alpha(colors.primary, 0.05),
     borderWidth: 1,
-    borderColor: 'rgba(117, 255, 104, 0.38)',
+    borderColor: alpha(colors.primaryLight, 0.38),
   },
   progressRing: { position: 'absolute' },
   orbCore: {
@@ -272,9 +277,9 @@ const styles = StyleSheet.create({
     borderRadius: CORE_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0b160f',
+    backgroundColor: colors.orbCore,
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.12)',
+    borderColor: alpha(colors.primary, 0.12),
     paddingHorizontal: spacing.md,
   },
   orbActive: {
@@ -377,8 +382,11 @@ const styles = StyleSheet.create({
     borderColor: colors.outlineVariant,
   },
   toggleBaseInside: {
+    backgroundColor: colors.bg,
     width: '100%',
     height: '100%',
     borderRadius: 8,
   },
-});
+}));
+
+const baseColors = [habitStyles.primary.toggleBaseInside.backgroundColor, habitColors.secondary];

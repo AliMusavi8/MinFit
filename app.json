@@ -22,6 +22,15 @@
       "expo-router",
       "expo-status-bar",
       "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/app_icon.png",
+          "imageWidth": 188,
+          "resizeMode": "contain",
+          "backgroundColor": "#041534"
+        }
+      ],
       "expo-updates",
       [
         "expo-build-properties",

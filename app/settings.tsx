@@ -32,14 +32,19 @@ export default function SettingsScreen() {
   const [exporting, setExporting] = useState(false);
   const router = useRouter();
   const [importing, setImporting] = useState(false);
-  const [secondaryHabitName, setSecondaryHabitName] = useState('SECOND HABIT');
+  const [secondaryHabitName, setSecondaryHabitName] = useState<string | null>(null);
   useEffect(() => {
-    getStreak().then((streak) => setSecondaryHabitName(streak.secondaryHabitName));
+    getStreak().then((streak) => setSecondaryHabitName(streak.secondaryHabitName))
+      .catch(() => Alert.alert('Could not load habit name', 'Reopen MinFit to retry.'));
   }, []);
 
   const handleHabitNameBlur = async () => {
-    const savedName = await saveSecondaryHabitName(secondaryHabitName);
-    setSecondaryHabitName(savedName);
+    if (secondaryHabitName === null) return;
+    try {
+      setSecondaryHabitName(await saveSecondaryHabitName(secondaryHabitName));
+    } catch {
+      Alert.alert('Could not save habit name', 'Please try again.');
+    }
   };
 
   const appVersion = Constants.appOwnership === 'expo'
@@ -183,7 +188,8 @@ export default function SettingsScreen() {
               </View>
               <TextInput
                 accessibilityLabel="Second habit name"
-                value={secondaryHabitName}
+                editable={secondaryHabitName !== null}
+                value={secondaryHabitName ?? ''}
                 onChangeText={setSecondaryHabitName}
                 onBlur={() => { void handleHabitNameBlur(); }}
                 maxLength={18}

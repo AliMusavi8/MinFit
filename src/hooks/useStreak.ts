@@ -1,10 +1,11 @@
 // ─── MinFit — Streak Hook ───────────────────────────────
 
 import { useState, useCallback } from 'react';
+import { Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { HabitId, StreakData } from '../types';
 import * as storage from '../lib/storage';
-import { processCheckin, hasCheckedInToday, getLiveStreak } from '../lib/streak';
+import { hasCheckedInToday, getLiveStreak } from '../lib/streak';
 
 const INITIAL_STREAK: StreakData = {
   currentStreak: 0,
@@ -29,16 +30,20 @@ export function useStreak() {
         setStreak(data);
         setLoading(false);
       }
+    }).catch(() => {
+      if (isActive) {
+        setLoading(false);
+        Alert.alert('Could not load streaks', 'Your saved data was left untouched. Reopen Home to retry.');
+      }
     });
     return () => { isActive = false; };
   }, []));
 
   const checkin = useCallback(async (habit: HabitId = 'primary') => {
-    const updated = processCheckin(streak, habit);
-    await storage.saveStreak(updated);
+    const updated = await storage.recordCheckin(habit);
     setStreak(updated);
     return updated;
-  }, [streak]);
+  }, []);
 
   const reset = useCallback(async () => {
     const fresh = await storage.resetStreak();

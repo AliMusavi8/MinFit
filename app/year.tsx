@@ -71,6 +71,11 @@ export default function YearScreen() {
             : { primary, secondary });
         });
       }
+    }).catch(() => {
+      if (isActive) {
+        setLoaded(false);
+        Alert.alert('Could not load streaks', 'Reopen the calendar to retry before editing your history.');
+      }
     });
     return () => {
       isActive = false;

@@ -6,6 +6,7 @@
 import React, { useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import {
+  Alert,
   View,
   Text,
   ScrollView,
@@ -35,7 +36,11 @@ export default function HomeScreen() {
   const calendarHeights = useRef({ collapsed: 0, expanded: 0 });
 
   const handleCheckin = async (habit: HabitId) => {
-    await checkin(habit);
+    try {
+      await checkin(habit);
+    } catch {
+      Alert.alert('Check-in failed', 'Could not save your check-in. Please try again.');
+    }
   };
 
   const handleCalendarExpand = () => {

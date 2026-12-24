@@ -1,18 +1,20 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import dayjs, { Dayjs } from 'dayjs';
-import { getStreak, saveCheckinHistories } from '../src/lib/storage';
-import { colors, fonts, radius, spacing } from '../src/lib/theme';
+import { DEFAULT_SECONDARY_HABIT_NAME, getStreak, saveCheckinHistories } from '../src/lib/storage';
+import { CalendarFilter } from '../src/components/CalendarFilter';
+import { countMatchingDays, cycleDay, dayLabel, DayFilter, getDayState, Histories, matchesFilter } from '../src/lib/calendar';
+import { alpha, createThemedStyles, useHabitTheme, fonts, radius, spacing } from '../src/lib/theme';
 import { LiquidFill } from '../src/components/LiquidFill';
 
 const DAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 interface CalendarCell {
   day: number | null;
-  date: Dayjs | null;
+  date: string | null;
 }
 
 interface MonthData {
@@ -34,7 +36,7 @@ function getMonthCells(month: Dayjs): CalendarCell[][] {
   }
 
   for (let day = 1; day <= month.daysInMonth(); day += 1) {
-    cells.push({ day, date: month.date(day) });
+    cells.push({ day, date: month.date(day).format('YYYY-MM-DD') });
   }
 
   while (cells.length < 42) {
@@ -61,23 +63,31 @@ function getMonthRows(year: number): MonthRow[] {
 }
 
 export default function YearScreen() {
+  const styles = useStyles();
+  const { colors } = useHabitTheme();
+  const [filter, setFilter] = useState<DayFilter>('all');
+  const [secondaryHabitName, setSecondaryHabitName] = useState(DEFAULT_SECONDARY_HABIT_NAME);
+  const [loaded, setLoaded] = useState(false);
   const router = useRouter();
-  const [checkinHistory, setCheckinHistory] = useState<string[]>([]);
-  const [secondaryCheckinHistory, setSecondaryCheckinHistory] = useState<string[]>([]);
+  const [histories, setHistories] = useState<Histories>({ primary: [], secondary: [] });
+  const { primary: checkinHistory, secondary: secondaryCheckinHistory } = histories;
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const originalHistories = useRef({ primary: [] as string[], secondary: [] as string[] });
+  const originalHistories = useRef(histories);
   const today = dayjs();
   const year = today.year();
+  const todayString = today.format('YYYY-MM-DD');
   const monthRows = useMemo(() => getMonthRows(year), [year]);
 
   useFocusEffect(useCallback(() => {
     let isActive = true;
     setIsEditing(false);
+    setLoaded(false);
     getStreak().then((storedStreak) => {
       if (isActive) {
-        setCheckinHistory(storedStreak.checkinHistory);
-        setSecondaryCheckinHistory(storedStreak.secondaryCheckinHistory);
+        setSecondaryHabitName(storedStreak.secondaryHabitName);
+        setLoaded(true);
+        setHistories({ primary: storedStreak.checkinHistory, secondary: storedStreak.secondaryCheckinHistory });
       }
     });
     return () => { isActive = false; };
@@ -88,9 +98,8 @@ export default function YearScreen() {
     () => new Set(secondaryCheckinHistory),
     [secondaryCheckinHistory],
   );
-  const fullDaysThisYear = [...historySet].filter((date) => (
-    dayjs(date).year() === year && secondaryHistorySet.has(date)
-  )).length;
+  const visibleFilter = isEditing ? 'all' : filter;
+  const count = countMatchingDays(historySet, secondaryHistorySet, String(year), visibleFilter);
 
   const handleEditPress = () => {
     Alert.alert(
@@ -101,10 +110,7 @@ export default function YearScreen() {
         {
           text: 'Continue',
           onPress: () => {
-            originalHistories.current = {
-              primary: [...checkinHistory],
-              secondary: [...secondaryCheckinHistory],
-            };
+            originalHistories.current = histories;
             setIsEditing(true);
           },
         },
@@ -112,39 +118,11 @@ export default function YearScreen() {
     );
   };
 
-  const setDateInHistory = (history: string[], date: string, shouldInclude: boolean) => (
-    shouldInclude
-      ? [...new Set([...history, date])]
-      : history.filter((item) => item !== date)
-  );
-
-  const handleDayPress = (
-    date: Dayjs,
-    primaryIsCheckedIn: boolean,
-    secondaryIsCheckedIn: boolean,
-  ) => {
-    if (!isEditing || date.isAfter(today, 'day')) return;
-    const dateString = date.format('YYYY-MM-DD');
-
-    if (!primaryIsCheckedIn && !secondaryIsCheckedIn) {
-      setSecondaryCheckinHistory((history) => setDateInHistory(history, dateString, true));
-    } else if (!primaryIsCheckedIn && secondaryIsCheckedIn) {
-      setCheckinHistory((history) => setDateInHistory(history, dateString, true));
-      setSecondaryCheckinHistory((history) => setDateInHistory(history, dateString, false));
-    } else if (primaryIsCheckedIn && !secondaryIsCheckedIn) {
-      setSecondaryCheckinHistory((history) => setDateInHistory(history, dateString, true));
-    } else {
-      setCheckinHistory((history) => setDateInHistory(history, dateString, false));
-      setSecondaryCheckinHistory((history) => setDateInHistory(history, dateString, false));
-    }
-  };
-
   const handleConfirm = async () => {
     setIsSaving(true);
     try {
       const updated = await saveCheckinHistories(checkinHistory, secondaryCheckinHistory);
-      setCheckinHistory(updated.checkinHistory);
-      setSecondaryCheckinHistory(updated.secondaryCheckinHistory);
+      setHistories({ primary: updated.checkinHistory, secondary: updated.secondaryCheckinHistory });
       setIsEditing(false);
     } catch {
       Alert.alert('Could not save changes', 'Your consistency changes could not be saved. Please try again.');
@@ -154,8 +132,7 @@ export default function YearScreen() {
   };
 
   const handleDiscard = () => {
-    setCheckinHistory(originalHistories.current.primary);
-    setSecondaryCheckinHistory(originalHistories.current.secondary);
+    setHistories(originalHistories.current);
     setIsEditing(false);
   };
 
@@ -186,9 +163,11 @@ export default function YearScreen() {
         </TouchableOpacity>
         <View style={styles.headerTitle}>
           <Text style={styles.title}>YEARLY CONSISTENCY</Text>
-          <Text style={styles.subtitle}>{year} · {fullDaysThisYear} FULL DAYS</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.subtitle}>
+            {year} · {count} {visibleFilter === 'all' ? 'ACTIVE' : 'MATCHING'} {count === 1 ? 'DAY' : 'DAYS'}
+          </Text>
         </View>
-        {!isEditing && (
+        {loaded && !isEditing && (
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Edit consistency"
@@ -201,16 +180,20 @@ export default function YearScreen() {
         )}
       </View>
 
+      {isEditing ? (
+        <View style={styles.editNotice}>
+          <Text style={styles.editNoticeText}>TAP A DAY TO CYCLE THROUGH</Text>
+          <Text style={styles.editNoticeText}>MISSED &gt; PURPLE &gt; GREEN &gt; BOTH</Text>
+        </View>
+      ) : (
+        <View style={styles.filters}>
+          <CalendarFilter value={filter} onChange={setFilter} secondaryHabitName={secondaryHabitName} />
+        </View>
+      )}
       <FlatList
         data={monthRows}
-        extraData={[isEditing, checkinHistory, secondaryCheckinHistory]}
+        extraData={[visibleFilter, isEditing, histories]}
         keyExtractor={(row) => row.key}
-        ListHeaderComponent={isEditing ? (
-          <View style={styles.editNotice}>
-            <Text style={styles.editNoticeText}>TAP A DAY: RED &gt; TOP &gt; BOTTOM &gt; FULL</Text>
-          </View>
-        ) : null}
-        stickyHeaderIndices={isEditing ? [0] : undefined}
         contentContainerStyle={[styles.content, isEditing && styles.contentEditing]}
         initialNumToRender={2}
         maxToRenderPerBatch={2}
@@ -235,43 +218,40 @@ export default function YearScreen() {
                         return <View key={dayIndex} style={styles.dayCell} />;
                       }
 
-                      const dateString = cell.date.format('YYYY-MM-DD');
+                      const dateString = cell.date;
                       const primaryIsCheckedIn = historySet.has(dateString);
                       const secondaryIsCheckedIn = secondaryHistorySet.has(dateString);
-                      const completionCount = Number(primaryIsCheckedIn)
-                        + Number(secondaryIsCheckedIn);
-                      const completionState = completionCount === 2
-                        ? 3
-                        : secondaryIsCheckedIn ? 1 : primaryIsCheckedIn ? 2 : 0;
-                      const hasCheckin = completionCount > 0;
-                      const isComplete = completionCount === 2;
-                      const isToday = cell.date.isSame(today, 'day');
-                      const isFuture = cell.date.isAfter(today, 'day');
+                      const state = getDayState(primaryIsCheckedIn, secondaryIsCheckedIn);
+                      const muted = !matchesFilter(state, visibleFilter);
+                      const hasCheckin = !muted && state !== 'none';
+                      const isComplete = state === 'both';
+                      const isToday = dateString === todayString;
+                      const isFuture = dateString > todayString;
+                      const missed = !muted && !hasCheckin && !isFuture && (!isToday || isEditing);
+                      const highlightToday = !muted && isToday && !hasCheckin && !isEditing;
+                      const label = dateString + ', ' + (isFuture ? 'future' : dayLabel(state, secondaryHabitName));
                       const dayStyle = [
                         styles.dayCell,
-                        !hasCheckin && !isFuture && (!isToday || isEditing) && styles.missedDay,
-                        isFuture && styles.futureDay,
+                        missed && styles.missedDay,
+                        (muted || isFuture) && styles.futureDay,
                         isEditing && !isFuture && styles.editableDay,
                       ];
                       const dayContent = (
                         <>
-                          {isToday && !hasCheckin && !isEditing && (
+                          {highlightToday && (
                             <View collapsable={false} pointerEvents="none" style={styles.today} />
                           )}
                           {hasCheckin && (
-                            <LiquidFill
-                              borderRadius={4}
-                              position={isComplete ? 'full' : primaryIsCheckedIn ? 'bottom' : 'top'}
-                            />
+                            <LiquidFill borderRadius={4} state={state} />
                           )}
                           <View collapsable={false} pointerEvents="none" style={styles.dayForeground}>
                             <Text
                               style={[
                                 styles.dayText,
-                                isComplete && styles.checkedDayText,
+                                hasCheckin && isComplete && styles.checkedDayText,
                                 hasCheckin && !isComplete && styles.halfDayText,
-                                !hasCheckin && !isFuture && (!isToday || isEditing) && styles.missedDayText,
-                                isToday && !hasCheckin && !isEditing && styles.todayText,
+                                missed && styles.missedDayText,
+                                highlightToday && styles.todayText,
                               ]}
                             >
                               {cell.day}
@@ -282,7 +262,13 @@ export default function YearScreen() {
 
                       if (!isEditing || isFuture) {
                         return (
-                          <View key={dayIndex} style={dayStyle}>
+                          <View
+                            key={dayIndex}
+                            accessible={!muted}
+                            aria-hidden={muted}
+                            accessibilityLabel={label}
+                            style={dayStyle}
+                          >
                             {dayContent}
                           </View>
                         );
@@ -292,14 +278,11 @@ export default function YearScreen() {
                         <TouchableOpacity
                           key={dayIndex}
                           accessibilityRole="button"
-                          accessibilityLabel={
-                            dateString + ', '
-                            + ['missed', 'top half', 'bottom half', 'fully complete'][completionState]
-                          }
+                          accessibilityLabel={label}
+                          accessibilityHint="Cycle through secondary only, Fitness only, both and neither"
+                          disabled={isSaving}
                           activeOpacity={0.65}
-                          onPress={() => {
-                            handleDayPress(cell.date!, primaryIsCheckedIn, secondaryIsCheckedIn);
-                          }}
+                          onPress={() => setHistories((current) => cycleDay(current, dateString))}
                           style={dayStyle}
                         >
                           {dayContent}
@@ -344,7 +327,7 @@ export default function YearScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   header: {
     flexDirection: 'row',
@@ -374,8 +357,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.28)',
-    backgroundColor: 'rgba(85, 234, 77, 0.05)',
+    borderColor: alpha(colors.primary, 0.28),
+    backgroundColor: alpha(colors.primary, 0.05),
   },
   editButtonText: {
     color: colors.primary,
@@ -389,11 +372,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(85, 234, 77, 0.08)',
+    backgroundColor: alpha(colors.primary, 0.08),
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.18)',
+    borderColor: alpha(colors.primary, 0.18),
   },
   editNoticeText: {
+    textAlign: 'center',
     color: colors.primary,
     fontFamily: fonts.bold,
     fontSize: 9,
@@ -412,6 +396,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 0.8,
   },
+  filters: { paddingHorizontal: spacing.md },
   content: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
   contentEditing: {
     paddingBottom: 120,
@@ -516,9 +501,15 @@ const styles = StyleSheet.create({
     zIndex: 1,
     elevation: 1,
   },
-  dayText: { color: '#2E2E3E', fontFamily: fonts.medium, fontSize: 6 },
+  dayText: { color: colors.textMuted, fontFamily: fonts.medium, fontSize: 7 },
   checkedDayText: { color: colors.bg, fontFamily: fonts.bold },
-  halfDayText: { color: colors.bg, fontFamily: fonts.bold, zIndex: 1 },
+  halfDayText: {
+    color: '#ffffff',
+    fontFamily: fonts.bold,
+    textShadowColor: '#000000',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 2,
+  },
   missedDayText: { color: '#ffffff', fontFamily: fonts.bold },
   todayText: { color: colors.primary, fontFamily: fonts.bold },
-});
+}));

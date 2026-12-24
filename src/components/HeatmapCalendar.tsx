@@ -1,17 +1,14 @@
-// ─── MinFit — Monthly Consistency Calendar ─────────────────────────────
-//
-// Redesigned to match reference: monthly calendar grid view
-// with glowing green cells for active days, labeled S M T W T F S
-// Shows current month with "MONTHLY CONSISTENCY" header
-
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, LayoutAnimation } from 'react-native';
 import dayjs from 'dayjs';
-import { colors, fonts, typography, spacing, radius } from '../lib/theme';
+import { CalendarFilter } from './CalendarFilter';
+import { countMatchingDays, dayLabel, DayFilter, DayState, getDayState, matchesFilter } from '../lib/calendar';
+import { alpha, createThemedStyles, habitColors, fonts, spacing, radius } from '../lib/theme';
 import { LiquidFill } from './LiquidFill';
 
 interface HeatmapCalendarProps {
   checkinHistory: string[];
+  secondaryHabitName: string;
   secondaryCheckinHistory?: string[];
   weeks?: number;
   onExpand?: () => void;
@@ -24,12 +21,15 @@ const DAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function HeatmapCalendar({
   checkinHistory,
+  secondaryHabitName,
   secondaryCheckinHistory = [],
   onExpand,
   onCollapse,
   onViewYear,
   onLayoutChange,
 }: HeatmapCalendarProps) {
+  const styles = useStyles();
+  const [filter, setFilter] = useState<DayFilter>('all');
   const [isExpanded, setIsExpanded] = useState(false);
   const today = dayjs();
   const historySet = new Set(checkinHistory);
@@ -65,33 +65,31 @@ export function HeatmapCalendar({
     const mName = targetMonth.format('MMMM');
     const mYear = targetMonth.format('YYYY');
 
+    const count = countMatchingDays(historySet, secondaryHistorySet, targetMonth.format('YYYY-MM'), filter);
     const daysInMonth = targetMonth.daysInMonth();
     const firstDayOfMonth = targetMonth.startOf('month').day();
 
     const cells: Array<{
       day: number | null;
       dateStr: string | null;
-      isActive: boolean;
-      isComplete: boolean;
+      state: DayState;
       isToday: boolean;
       isFuture: boolean;
     }> = [];
 
     // Empty cells before first day
     for (let i = 0; i < firstDayOfMonth; i++) {
-      cells.push({ day: null, dateStr: null, isActive: false, isComplete: false, isToday: false, isFuture: false });
+      cells.push({ day: null, dateStr: null, state: 'none', isToday: false, isFuture: false });
     }
 
     // Day cells
     for (let d = 1; d <= daysInMonth; d++) {
       const date = targetMonth.startOf('month').add(d - 1, 'day');
       const dateStr = date.format('YYYY-MM-DD');
-      const completionCount = Number(historySet.has(dateStr)) + Number(secondaryHistorySet.has(dateStr));
       cells.push({
         day: d,
         dateStr,
-        isActive: completionCount > 0,
-        isComplete: completionCount === 2,
+        state: getDayState(historySet.has(dateStr), secondaryHistorySet.has(dateStr)),
         isToday: dateStr === dayjs().format('YYYY-MM-DD'),
         isFuture: date.isAfter(dayjs(), 'day'),
       });
@@ -99,7 +97,7 @@ export function HeatmapCalendar({
 
     // Pad to complete last row
     while (cells.length % 7 !== 0) {
-      cells.push({ day: null, dateStr: null, isActive: false, isComplete: false, isToday: false, isFuture: false });
+      cells.push({ day: null, dateStr: null, state: 'none', isToday: false, isFuture: false });
     }
 
     // Split into weeks
@@ -117,6 +115,11 @@ export function HeatmapCalendar({
           </View>
         )}
 
+        <CalendarFilter value={filter} onChange={setFilter} secondaryHabitName={secondaryHabitName} />
+        <Text accessibilityLiveRegion="polite" style={styles.count}>
+          {count} {filter === 'all' ? 'active' : 'matching'} {count === 1 ? 'day' : 'days'}
+        </Text>
+
         {/* Day headers */}
         <View style={styles.dayHeaderRow}>
           {DAY_HEADERS.map((label, i) => (
@@ -130,6 +133,10 @@ export function HeatmapCalendar({
         {weeksList.map((week, wi) => (
           <View key={wi} style={styles.weekRow}>
             {week.map((cell, ci) => {
+              const muted = !matchesFilter(cell.state, filter);
+              const active = !muted && cell.state !== 'none';
+              const missed = !muted && !active && !cell.isToday && !cell.isFuture;
+              const highlightToday = !muted && cell.isToday && !active;
               const showYearButton = Boolean(
                 onViewYear
                 && wi === weeksList.length - 1
@@ -142,34 +149,38 @@ export function HeatmapCalendar({
                 <View key={ci} style={styles.cellWrapper}>
                   {cell.day !== null ? (
                     <>
-                      {cell.isActive && <View style={styles.cellGlow} />}
+                      {active && (
+                        <View style={[
+                          styles.cellGlow,
+                          cell.state === 'secondary' && styles.secondaryGlow,
+                          cell.state === 'both' && styles.bothGlow,
+                        ]} />
+                      )}
                       <View
+                        accessible={!muted}
+                        aria-hidden={muted}
+                        accessibilityLabel={cell.dateStr + ', ' + (cell.isFuture ? 'future' : dayLabel(cell.state, secondaryHabitName))}
                         style={[
                           styles.cell,
-                          cell.isFuture && !cell.isActive && styles.cellFuture,
-                          !cell.isActive && !cell.isToday && !cell.isFuture && styles.cellMissed,
+                          (muted || cell.isFuture) && !active && styles.cellFuture,
+                          missed && styles.cellMissed,
                         ]}
                       >
-                        {cell.isToday && !cell.isActive && (
+                        {highlightToday && (
                           <View collapsable={false} pointerEvents="none" style={styles.cellToday} />
                         )}
-                        {cell.isActive && (
-                          <LiquidFill
-                            borderRadius={8}
-                            position={cell.isComplete
-                              ? 'full'
-                              : historySet.has(cell.dateStr!) ? 'bottom' : 'top'}
-                          />
+                        {active && (
+                          <LiquidFill borderRadius={8} state={cell.state} />
                         )}
                         <View collapsable={false} pointerEvents="none" style={styles.cellForeground}>
                           <Text
                             style={[
                               styles.cellText,
-                              cell.isComplete && styles.cellTextActive,
-                              cell.isActive && !cell.isComplete && styles.cellTextHalf,
-                              cell.isToday && !cell.isActive && styles.cellTextToday,
-                              cell.isFuture && !cell.isActive && styles.cellTextFuture,
-                              !cell.isActive && !cell.isToday && !cell.isFuture && styles.cellTextMissed,
+                              active && cell.state === 'both' && styles.cellTextActive,
+                              active && cell.state !== 'both' && styles.cellTextHalf,
+                              highlightToday && styles.cellTextToday,
+                              (muted || cell.isFuture) && !active && styles.cellTextFuture,
+                              missed && styles.cellTextMissed,
                             ]}
                           >
                             {cell.day}
@@ -243,6 +254,8 @@ export function HeatmapCalendar({
             styles.expandButton,
             isExpanded && styles.collapseButton,
           ]}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: isExpanded }}
           onPress={toggleExpanded}
         >
           <Text style={[
@@ -262,7 +275,7 @@ export function HeatmapCalendar({
 
 const CELL_SIZE = 36;
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     marginHorizontal: spacing.lg,
     backgroundColor: colors.surfaceSubtle,
@@ -311,11 +324,11 @@ const styles = StyleSheet.create({
     lineHeight: 14,
   },
   expandButton: {
-    backgroundColor: 'rgba(85, 234, 77, 0.04)',
+    backgroundColor: alpha(colors.primary, 0.04),
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.25)',
+    borderColor: alpha(colors.primary, 0.25),
     borderRadius: radius.md,
-    width: 100,
+    width: 84,
     height: 38,
     flexDirection: 'row',
     alignItems: 'center',
@@ -353,6 +366,12 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     letterSpacing: 0.5,
   },
+  count: {
+    fontSize: 11,
+    fontFamily: fonts.medium,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+  },
   dayHeaderRow: {
     flexDirection: 'row',
     marginBottom: spacing.sm,
@@ -389,8 +408,12 @@ const styles = StyleSheet.create({
     width: CELL_SIZE + 6,
     height: CELL_SIZE + 6,
     borderRadius: 10,
-    backgroundColor: 'rgba(85, 234, 77, 0.14)',
+    backgroundColor: alpha(habitColors.primary, 0.14),
   },
+  secondaryGlow: {
+    backgroundColor: alpha(habitColors.secondary, 0.14),
+  },
+  bothGlow: { backgroundColor: 'rgba(255, 255, 255, 0.12)' },
   cellToday: {
     position: 'absolute',
     top: 0,
@@ -423,9 +446,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(85, 234, 77, 0.06)',
+    backgroundColor: alpha(colors.primary, 0.06),
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.35)',
+    borderColor: alpha(colors.primary, 0.35),
   },
   yearButtonText: {
     color: colors.primary,
@@ -451,23 +474,25 @@ const styles = StyleSheet.create({
     color: '#3E3E4E', // Muted dark grey for future days
   },
   cellTextActive: {
-    color: '#00000E', // Dark text on active green
+    color: colors.bg,
     fontWeight: '700',
   },
   cellTextHalf: {
-    color: '#00000E',
+    color: '#ffffff',
     fontWeight: '700',
-    zIndex: 1,
+    textShadowColor: '#000000',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 3,
   },
   cellTextToday: {
     color: colors.primary,
     fontWeight: '700',
   },
   cellTextFuture: {
-    color: '#2E2E3E',
+    color: colors.textMuted,
   },
   cellTextMissed: {
     color: '#ffffff', // High contrast white text on crimson red
     fontWeight: '700',
   },
-});
+}));

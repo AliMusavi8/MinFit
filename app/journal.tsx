@@ -6,20 +6,22 @@
 
 import React, { useState } from 'react';
 import {
-  View, Text, StyleSheet, TextInput, FlatList,
+  View, Text, TextInput, FlatList,
   TouchableOpacity, KeyboardAvoidingView, Platform,
   Modal, Keyboard, Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import dayjs from 'dayjs';
-import { colors, fonts, typography, spacing, radius } from '../src/lib/theme';
+import { alpha, createThemedStyles, useHabitTheme, fonts, typography, spacing, radius } from '../src/lib/theme';
 import { useJournal } from '../src/hooks/useJournal';
 import { JournalEntry } from '../src/types';
 import { EntryCard } from '../src/components/EntryCard';
 import { EmptyState } from '../src/components/EmptyState';
 
 export default function JournalScreen() {
+  const styles = useStyles();
+  const { colors } = useHabitTheme();
   const { entries, loading, addEntry, updateEntry, deleteEntry } = useJournal();
   const [isEditing, setIsEditing] = useState(false);
   const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null);
@@ -174,7 +176,7 @@ export default function JournalScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -229,7 +231,7 @@ const styles = StyleSheet.create({
     top: 180,
     bottom: 0,
     width: 1,
-    backgroundColor: 'rgba(61, 74, 57, 0.1)',
+    backgroundColor: alpha(colors.outlineVariant, 0.1),
   },
 
   // List
@@ -250,7 +252,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryContainer,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: 'rgb(50, 205, 50)',
+    shadowColor: colors.primaryContainer,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.4,
     shadowRadius: 16,
@@ -323,4 +325,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontFamily: fonts.semibold,
   },
-});
+}));

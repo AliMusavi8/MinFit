@@ -1,8 +1,8 @@
 // ─── MinFit — Empty State Component ──────────────────────────────
 
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { colors, fonts, typography, spacing } from '../lib/theme';
+import { View, Text } from 'react-native';
+import { createThemedStyles, fonts, typography, spacing } from '../lib/theme';
 
 interface EmptyStateProps {
   title: string;
@@ -10,6 +10,7 @@ interface EmptyStateProps {
 }
 
 export function EmptyState({ title, subtitle }: EmptyStateProps) {
+  const styles = useStyles();
   return (
     <View style={styles.container}>
       <View style={styles.divider} />
@@ -19,7 +20,7 @@ export function EmptyState({ title, subtitle }: EmptyStateProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -47,4 +48,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     lineHeight: 20,
   },
-});
+}));

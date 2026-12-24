@@ -8,11 +8,10 @@ import { useRouter } from 'expo-router';
 import {
   View,
   Text,
-  StyleSheet,
   ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, fonts, typography, spacing } from '../src/lib/theme';
+import { createThemedStyles, fonts, typography, spacing } from '../src/lib/theme';
 import { useStreak } from '../src/hooks/useStreak';
 import { StreakRing } from '../src/components/StreakRing';
 import { CheckinButton } from '../src/components/CheckinButton';
@@ -20,6 +19,7 @@ import { HeatmapCalendar } from '../src/components/HeatmapCalendar';
 import { HabitId } from '../src/types';
 
 export default function HomeScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const {
     streak,
@@ -107,6 +107,7 @@ export default function HomeScreen() {
           onLayout={(event) => { calendarY.current = event.nativeEvent.layout.y; }}
         >
           <HeatmapCalendar
+            secondaryHabitName={streak.secondaryHabitName}
             checkinHistory={streak.checkinHistory}
             secondaryCheckinHistory={streak.secondaryCheckinHistory}
             onExpand={handleCalendarExpand}
@@ -120,7 +121,7 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -169,4 +170,4 @@ const styles = StyleSheet.create({
   section: {
     marginTop: spacing.lg,
   },
-});
+}));

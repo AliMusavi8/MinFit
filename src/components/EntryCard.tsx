@@ -8,14 +8,13 @@ import React from 'react';
 import {
   View,
   Text,
-  StyleSheet,
   Pressable,
   Alert,
 } from 'react-native';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { JournalEntry } from '../types';
-import { colors, fonts, typography, spacing, radius } from '../lib/theme';
+import { alpha, createThemedStyles, fonts, typography, spacing, radius } from '../lib/theme';
 
 dayjs.extend(relativeTime);
 
@@ -26,6 +25,7 @@ interface EntryCardProps {
 }
 
 export function EntryCard({ entry, onPress, onDelete }: EntryCardProps) {
+  const styles = useStyles();
   const isToday = entry.date === dayjs().format('YYYY-MM-DD');
   const isYesterday = entry.date === dayjs().subtract(1, 'day').format('YYYY-MM-DD');
 
@@ -85,7 +85,7 @@ export function EntryCard({ entry, onPress, onDelete }: EntryCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   timelineItem: {
     flexDirection: 'row',
     marginBottom: spacing.lg + spacing.sm,
@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: 'rgba(61, 74, 57, 0.05)',
+    borderColor: alpha(colors.outlineVariant, 0.05),
   },
   title: {
     fontSize: typography.headlineMd,
@@ -144,4 +144,4 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontFamily: fonts.regular,
   },
-});
+}));

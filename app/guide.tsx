@@ -3,14 +3,19 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
-import { colors, fonts, radius, spacing, typography } from '../src/lib/theme';
+import { alpha, createThemedStyles, useHabitTheme, fonts, radius, spacing, typography } from '../src/lib/theme';
 
 const GUIDE_ITEMS = [
+  'Flip the lever to switch between Fitness (green) and your second habit (purple).',
   'Press and hold the orb for 3 seconds to complete the selected habit.',
-  'If you want to change you streak history, you can do so on the home screen by \n\nMonthly Consistency > 12 Months > Edit.',
+  'In the calendar, the bottom half of each day turns green for Fitness. The top half turns purple for your second habit.',
+  'Choose All to see every check-in, filter by Fitness only or your second habit only, or choose Both to see days you completed both habits.',
+  'To edit your streak history, open Monthly Consistency on the home screen, then select 12 Months and tap Edit.',
 ];
 
 export default function GuideScreen() {
+  const styles = useStyles();
+  const { colors } = useHabitTheme();
   const router = useRouter();
 
   return (
@@ -55,7 +60,7 @@ export default function GuideScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: { flex: 1, backgroundColor: colors.bg },
   header: {
     flexDirection: 'row',
@@ -123,6 +128,6 @@ const styles = StyleSheet.create({
   divider: {
     height: StyleSheet.hairlineWidth,
     marginLeft: spacing.md + 48,
-    backgroundColor: 'rgba(61, 74, 57, 0.25)',
+    backgroundColor: alpha(colors.outlineVariant, 0.25),
   },
-});
+}));

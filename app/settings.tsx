@@ -6,12 +6,12 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, Pressable, Alert, ScrollView, TextInput,
+  View, Text, Pressable, Alert, ScrollView, TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { colors, fonts, typography, spacing, radius } from '../src/lib/theme';
+import { alpha, createThemedStyles, useHabitTheme, fonts, typography, spacing, radius } from '../src/lib/theme';
 import Constants from 'expo-constants';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
@@ -26,6 +26,8 @@ import {
 } from '../src/lib/storage';
 
 export default function SettingsScreen() {
+  const styles = useStyles();
+  const { colors } = useHabitTheme();
   const [checkingForUpdates, setCheckingForUpdates] = useState(false);
   const [exporting, setExporting] = useState(false);
   const router = useRouter();
@@ -177,7 +179,7 @@ export default function SettingsScreen() {
             <View style={styles.settingRow}>
               <View style={styles.rowContent}>
                 <Text style={styles.settingTitle}>Second habit name</Text>
-                <Text style={styles.settingSubtitle}>Shown on the back side of the check-in orb</Text>
+                <Text style={styles.settingSubtitle}>Shown when the lever selects your second habit</Text>
               </View>
               <TextInput
                 accessibilityLabel="Second habit name"
@@ -269,7 +271,7 @@ export default function SettingsScreen() {
 }
 
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   safeArea: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -339,7 +341,7 @@ const styles = StyleSheet.create({
 
   divider: {
     height: 1,
-    backgroundColor: 'rgba(61, 74, 57, 0.1)',
+    backgroundColor: alpha(colors.outlineVariant, 0.1),
   },
   guideTitle: {
     flex: 1,
@@ -365,7 +367,7 @@ const styles = StyleSheet.create({
   },
   settingSubtitle: {
     fontSize: typography.xs,
-    color: 'rgba(188, 203, 180, 0.7)',
+    color: alpha(colors.textSecondary, 0.7),
     marginTop: 2,
     fontFamily: fonts.regular,
   },
@@ -375,7 +377,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.25)',
+    borderColor: colors.primaryGlow,
     backgroundColor: colors.bgInput,
     color: colors.primary,
     fontFamily: fonts.medium,
@@ -402,7 +404,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: 9999,
     borderWidth: 1,
-    borderColor: 'rgba(61, 74, 57, 0.3)',
+    borderColor: alpha(colors.outlineVariant, 0.3),
     opacity: 0.4,
   },
   versionDot: {
@@ -416,4 +418,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontFamily: fonts.regular,
   },
-});
+}));

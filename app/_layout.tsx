@@ -21,7 +21,8 @@ import {
 } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { useFonts } from 'expo-font';
-import { colors, fonts, spacing } from '../src/lib/theme';
+import type { HabitId } from '../src/types';
+import { alpha, createThemedStyles, fonts, HabitThemeContext, spacing, useHabitTheme } from '../src/lib/theme';
 
 let defaultFontConfigured = false;
 const DefaultText = Text as typeof Text & { defaultProps?: { style?: unknown } };
@@ -144,6 +145,8 @@ function TabButton({
   onPress,
   onLongPress,
 }: TabButtonProps) {
+  const styles = useStyles();
+  const { colors } = useHabitTheme();
   const openAnim = useRef(new Animated.Value(focused ? 1 : 0)).current;
 
   useEffect(() => {
@@ -202,6 +205,7 @@ function TabButton({
 }
 
 function AppTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
+  const styles = useStyles();
   if (['year', 'guide'].includes(state.routes[state.index]?.name)) return null;
 
   return (
@@ -243,6 +247,7 @@ function AppTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps
 }
 
 export default function RootLayout() {
+  const habit = React.useState<HabitId>('primary');
   const [fontsLoaded] = useFonts({
     'Nippo-Regular': require('../assets/fonts/Nippo/Fonts/OTF/Nippo-Regular.otf'),
     'Nippo-Medium': require('../assets/fonts/Nippo/Fonts/OTF/Nippo-Medium.otf'),
@@ -259,6 +264,16 @@ export default function RootLayout() {
     defaultFontConfigured = true;
   }
 
+  return (
+    <HabitThemeContext.Provider value={habit}>
+      <Navigation />
+    </HabitThemeContext.Provider>
+  );
+}
+
+function Navigation() {
+  const styles = useStyles();
+  const { colors } = useHabitTheme();
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
@@ -292,6 +307,7 @@ export default function RootLayout() {
           name="year"
           options={{
             href: null,
+            freezeOnBlur: true,
           }}
         />
         <Tabs.Screen
@@ -305,7 +321,7 @@ export default function RootLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: { flex: 1, backgroundColor: colors.bg },
   tabBar: {
     backgroundColor: colors.bg,
@@ -340,9 +356,9 @@ const styles = StyleSheet.create({
   activePill: {
     ...StyleSheet.absoluteFill,
     borderRadius: 26,
-    backgroundColor: 'rgba(85, 234, 77, 0.13)',
+    backgroundColor: alpha(colors.primary, 0.13),
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.25)',
+    borderColor: colors.primaryGlow,
   },
   tabContent: {
     flexDirection: 'row',
@@ -356,4 +372,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-});
+}));

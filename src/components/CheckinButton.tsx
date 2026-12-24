@@ -5,14 +5,13 @@ import {
   TouchableOpacity,
   Pressable,
   Text,
-  StyleSheet,
   View,
   Animated,
   Easing,
 } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { HabitId } from '../types';
-import { colors, fonts, typography, spacing } from '../lib/theme';
+import { alpha, createThemedStyles, habitColors, useHabitTheme, fonts, typography, spacing } from '../lib/theme';
 
 interface CheckinButtonProps {
   primaryIsCheckedIn: boolean;
@@ -37,6 +36,8 @@ export function CheckinButton({
   secondaryStreakCount,
   secondaryHabitName,
 }: CheckinButtonProps) {
+  const styles = useStyles();
+  const { colors, activeHabit, setActiveHabit } = useHabitTheme();
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const holdProgress = useRef(new Animated.Value(0)).current;
   const flipAnim = useRef(new Animated.Value(0)).current;
@@ -45,7 +46,6 @@ export function CheckinButton({
   const holdCompleted = useRef(false);
   const flipping = useRef(false);
   const [progress, setProgress] = useState(0);
-  const [activeHabit, setActiveHabit] = useState<HabitId>('primary');
 
   const isCheckedIn = activeHabit === 'primary' ? primaryIsCheckedIn : secondaryIsCheckedIn;
   const streakCount = activeHabit === 'primary' ? primaryStreakCount : secondaryStreakCount;
@@ -122,6 +122,8 @@ export function CheckinButton({
         flipping.current = false;
         return;
       }
+      holdCompleted.current = false;
+      holdProgress.setValue(0);
       setActiveHabit((current) => current === 'primary' ? 'secondary' : 'primary');
       flipAnim.setValue(-1);
       Animated.timing(flipAnim, {
@@ -131,7 +133,7 @@ export function CheckinButton({
         useNativeDriver: true,
       }).start(() => { flipping.current = false; });
     });
-  }, [cancelHold, flipAnim]);
+  }, [cancelHold, flipAnim, holdProgress, setActiveHabit]);
 
   const startHold = () => {
     if (isCheckedIn || flipping.current) return;
@@ -168,7 +170,7 @@ export function CheckinButton({
 
   const leverFillColor = leverFillAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [colors.bg, colors.primary],
+    outputRange: [colors.bg, habitColors.secondary],
   });
 
   return (
@@ -191,7 +193,7 @@ export function CheckinButton({
                 cy={ORB_SIZE / 2}
                 r={RING_RADIUS}
                 fill="none"
-                stroke="rgba(85, 234, 77, 0.12)"
+                stroke={alpha(colors.primary, 0.12)}
                 strokeWidth={8}
               />
               <Circle
@@ -203,7 +205,7 @@ export function CheckinButton({
                 strokeWidth={8}
                 strokeLinecap="round"
                 strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={RING_CIRCUMFERENCE * (1 - progress)}
+                strokeDashoffset={isCheckedIn ? 0 : RING_CIRCUMFERENCE * (1 - progress)}
                 transform={'rotate(-90 ' + ORB_SIZE / 2 + ' ' + ORB_SIZE / 2 + ')'}
               />
             </Svg>
@@ -247,7 +249,7 @@ export function CheckinButton({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   wrapper: {
     alignItems: 'center',
     marginTop: spacing.xl,
@@ -261,9 +263,9 @@ const styles = StyleSheet.create({
     borderRadius: ORB_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(85, 234, 77, 0.05)',
+    backgroundColor: alpha(colors.primary, 0.05),
     borderWidth: 1,
-    borderColor: 'rgba(117, 255, 104, 0.38)',
+    borderColor: alpha(colors.primaryLight, 0.38),
   },
   progressRing: { position: 'absolute' },
   orbCore: {
@@ -272,9 +274,9 @@ const styles = StyleSheet.create({
     borderRadius: CORE_SIZE / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0b160f',
+    backgroundColor: colors.orbCore,
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.12)',
+    borderColor: alpha(colors.primary, 0.12),
     paddingHorizontal: spacing.md,
   },
   orbActive: {
@@ -381,4 +383,4 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 8,
   },
-});
+}));

@@ -3,17 +3,18 @@
 // Redesigned to match the reference design:
 // - Glass panel card with streak count + day circles
 // - "Best Streak" accent card below
-// - Weekly check-in circles (Mon-Sun) with green filled/today/future states
+// - Weekly check-in circles (Mon-Sun) with habit-specific fills
 
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text } from 'react-native';
 import dayjs from 'dayjs';
 import Svg, { Path, Circle } from 'react-native-svg';
-import { colors, fonts, typography, spacing, radius } from '../lib/theme';
+import { alpha, createThemedStyles, habitColors, useHabitTheme, fonts, typography, spacing, radius } from '../lib/theme';
+import { dayLabel, getDayState } from '../lib/calendar';
 import { LiquidFill } from './LiquidFill';
 
 // Custom SVG Icons to match reference designs
-function FlameIcon({ size = 32, color = colors.primary }: { size?: number; color?: string }) {
+function FlameIcon({ size = 32, color }: { size?: number; color: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -25,7 +26,7 @@ function FlameIcon({ size = 32, color = colors.primary }: { size?: number; color
   );
 }
 
-function AwardIcon({ size = 32, color = colors.bg, bgCircleColor = colors.cream }: { size?: number; color?: string; bgCircleColor?: string }) {
+function AwardIcon({ size = 32, color, bgCircleColor }: { size?: number; color: string; bgCircleColor: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       {/* Ribbon tails */}
@@ -78,12 +79,8 @@ function getWeekStatus(checkinHistory: string[], secondaryCheckinHistory: string
     const dateStr = date.format('YYYY-MM-DD');
     const isToday = dateStr === today.format('YYYY-MM-DD');
     const isFuture = date.isAfter(today, 'day');
-    const primaryIsCheckedIn = historySet.has(dateStr);
-    const secondaryIsCheckedIn = secondaryHistorySet.has(dateStr);
-    const completionCount = Number(primaryIsCheckedIn) + Number(secondaryIsCheckedIn);
-    const isCheckedIn = completionCount > 0;
-
-    return { label, dateStr, isToday, isFuture, isCheckedIn, isComplete: completionCount === 2, primaryIsCheckedIn };
+    const state = getDayState(historySet.has(dateStr), secondaryHistorySet.has(dateStr));
+    return { label, dateStr, isToday, isFuture, state, isCheckedIn: state !== 'none' };
   });
 }
 
@@ -95,6 +92,8 @@ export function StreakRing({
   checkinHistory = [],
   secondaryCheckinHistory = [],
 }: StreakRingProps) {
+  const styles = useStyles();
+  const { colors } = useHabitTheme();
   const weekStatus = getWeekStatus(checkinHistory, secondaryCheckinHistory);
 
   return (
@@ -110,9 +109,19 @@ export function StreakRing({
         {/* Weekly day circles */}
         <View style={styles.weekRow}>
           {weekStatus.map((day) => (
-            <View key={day.dateStr} style={styles.dayColumn}>
+            <View
+              key={day.dateStr}
+              accessible
+              accessibilityLabel={day.label + ', ' + (day.isFuture ? 'future' : dayLabel(day.state, secondaryHabitName))}
+              style={styles.dayColumn}
+            >
               <View style={styles.dayCircleSlot}>
-                {day.isCheckedIn && <View style={styles.dayCircleGlow} />}
+                {day.isCheckedIn && (
+                  <View style={[
+                    styles.dayCircleGlow,
+                    day.state === 'both' ? styles.bothGlow : day.state === 'primary' ? styles.primaryGlow : styles.secondaryGlow,
+                  ]} />
+                )}
                 {!day.isCheckedIn && !day.isToday && !day.isFuture && (
                   <View style={styles.dayCircleMissedGlow} />
                 )}
@@ -125,13 +134,8 @@ export function StreakRing({
                     !day.isCheckedIn && !day.isToday && !day.isFuture && styles.dayCircleMissed,
                   ]}
                 >
-                  {day.isCheckedIn && (
-                    <LiquidFill
-                      borderRadius={16}
-                      position={day.isComplete ? 'full' : day.primaryIsCheckedIn ? 'bottom' : 'top'}
-                    />
-                  )}
-                  {day.isComplete && (
+                  <LiquidFill borderRadius={16} state={day.state} />
+                  {day.state === 'both' && (
                     <View collapsable={false} pointerEvents="none" style={styles.dayForeground}>
                       <Text style={styles.checkmark}>✓</Text>
                     </View>
@@ -160,12 +164,12 @@ export function StreakRing({
         <View style={styles.bestStats}>
           <Text style={[styles.bestLabel, styles.bestHeading]}>BEST STREAK</Text>
           <View style={styles.bestRow}>
-            <Text numberOfLines={1} style={styles.bestHabitLabel}>FITNESS</Text>
-            <Text style={styles.bestValue}>{longestStreak} Days</Text>
+            <Text numberOfLines={1} style={[styles.bestHabitLabel, styles.primaryText]}>FITNESS</Text>
+            <Text style={[styles.bestValue, styles.primaryText]}>{longestStreak} {longestStreak === 1 ? 'Day' : 'Days'}</Text>
           </View>
           <View style={styles.bestRow}>
-            <Text numberOfLines={1} style={styles.bestHabitLabel}>{secondaryHabitName}</Text>
-            <Text style={styles.bestValue}>{secondaryLongestStreak} Days</Text>
+            <Text numberOfLines={1} style={[styles.bestHabitLabel, styles.secondaryText]}>{secondaryHabitName}</Text>
+            <Text style={[styles.bestValue, styles.secondaryText]}>{secondaryLongestStreak} {secondaryLongestStreak === 1 ? 'Day' : 'Days'}</Text>
           </View>
         </View>
         <View style={styles.bestBadge}>
@@ -176,7 +180,7 @@ export function StreakRing({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     paddingHorizontal: spacing.lg,
     gap: spacing.md,
@@ -228,8 +232,10 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: 'rgba(85, 234, 77, 0.14)',
   },
+  primaryGlow: { backgroundColor: alpha(habitColors.primary, 0.14) },
+  secondaryGlow: { backgroundColor: alpha(habitColors.secondary, 0.14) },
+  bothGlow: { backgroundColor: 'rgba(255, 255, 255, 0.14)' },
   dayCircleMissedGlow: {
     position: 'absolute',
     width: 38,
@@ -268,7 +274,7 @@ const styles = StyleSheet.create({
     height: 26,
     borderRadius: 13,
     borderWidth: 1.2,
-    borderColor: 'rgba(85, 234, 77, 0.65)',
+    borderColor: alpha(colors.primary, 0.65),
   },
   dayForeground: {
     position: 'absolute',
@@ -306,9 +312,9 @@ const styles = StyleSheet.create({
   // Best Streak card
   bestCard: {
     width: '100%',
-    backgroundColor: 'rgba(85, 234, 77, 0.1)',
+    backgroundColor: alpha(colors.primary, 0.1),
     borderWidth: 1,
-    borderColor: 'rgba(85, 234, 77, 0.2)',
+    borderColor: alpha(colors.primary, 0.2),
     borderRadius: radius.xl,
     padding: spacing.lg,
     position: 'relative',
@@ -322,10 +328,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
+  primaryText: { color: habitColors.primary },
+  secondaryText: { color: habitColors.secondary },
   bestHabitLabel: {
     flex: 1,
     fontSize: typography.md,
-    color: colors.primary,
     fontFamily: fonts.medium,
     fontWeight: '500',
     letterSpacing: -0.5,
@@ -345,7 +352,6 @@ const styles = StyleSheet.create({
   bestValue: {
     minWidth: 72,
     fontSize: typography.md,
-    color: '#1b5e20', // Darker forest green matching the reference design
     fontWeight: '500',
     fontFamily: fonts.medium,
     letterSpacing: -0.5,
@@ -373,4 +379,4 @@ const styles = StyleSheet.create({
     fontSize: 28,
     color: colors.bg,
   },
-});
+}));

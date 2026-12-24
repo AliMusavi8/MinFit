@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, LayoutAnimation } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, TouchableOpacity, LayoutAnimation } from 'react-native';
 import dayjs from 'dayjs';
-import { dayLabel, DayState, getDayState } from '../lib/calendar';
+import { dayLabel, getMonth, getDayState } from '../lib/calendar';
 import { alpha, createThemedStyles, habitColors, fonts, spacing, radius } from '../lib/theme';
 import { LiquidFill } from './LiquidFill';
 
@@ -30,10 +30,21 @@ export function HeatmapCalendar({
   const styles = useStyles();
   const [isExpanded, setIsExpanded] = useState(false);
   const today = dayjs();
-  const historySet = new Set(checkinHistory);
-  const secondaryHistorySet = new Set(secondaryCheckinHistory);
-  const monthName = today.format('MMMM');
-  const year = today.format('YYYY');
+  const todayString = today.format('YYYY-MM-DD');
+  const monthKey = todayString.slice(0, 7);
+  const weeksList = useMemo(() => {
+    if (!isExpanded) return [];
+    const primary = new Set(checkinHistory);
+    const secondary = new Set(secondaryCheckinHistory);
+    const { weeks } = getMonth(dayjs(monthKey + '-01'));
+    return weeks.map((week) => week.map(({ day, date }) => ({
+      day,
+      dateStr: date,
+      state: date ? getDayState(primary.has(date), secondary.has(date)) : 'none' as const,
+      isToday: date === todayString,
+      isFuture: date !== null && date > todayString,
+    })));
+  }, [isExpanded, todayString, monthKey, checkinHistory, secondaryCheckinHistory]);
 
   const toggleExpanded = () => {
     LayoutAnimation.configureNext({
@@ -58,60 +69,9 @@ export function HeatmapCalendar({
     setIsExpanded(!isExpanded);
   };
 
-  const renderMonthGrid = (monthOffset: number) => {
-    const targetMonth = dayjs().add(monthOffset, 'month');
-    const mName = targetMonth.format('MMMM');
-    const mYear = targetMonth.format('YYYY');
-
-    const daysInMonth = targetMonth.daysInMonth();
-    const firstDayOfMonth = targetMonth.startOf('month').day();
-
-    const cells: Array<{
-      day: number | null;
-      dateStr: string | null;
-      state: DayState;
-      isToday: boolean;
-      isFuture: boolean;
-    }> = [];
-
-    // Empty cells before first day
-    for (let i = 0; i < firstDayOfMonth; i++) {
-      cells.push({ day: null, dateStr: null, state: 'none', isToday: false, isFuture: false });
-    }
-
-    // Day cells
-    for (let d = 1; d <= daysInMonth; d++) {
-      const date = targetMonth.startOf('month').add(d - 1, 'day');
-      const dateStr = date.format('YYYY-MM-DD');
-      cells.push({
-        day: d,
-        dateStr,
-        state: getDayState(historySet.has(dateStr), secondaryHistorySet.has(dateStr)),
-        isToday: dateStr === dayjs().format('YYYY-MM-DD'),
-        isFuture: date.isAfter(dayjs(), 'day'),
-      });
-    }
-
-    // Pad to complete last row
-    while (cells.length % 7 !== 0) {
-      cells.push({ day: null, dateStr: null, state: 'none', isToday: false, isFuture: false });
-    }
-
-    // Split into weeks
-    const weeksList: typeof cells[] = [];
-    for (let i = 0; i < cells.length; i += 7) {
-      weeksList.push(cells.slice(i, i + 7));
-    }
-
+  const renderMonthGrid = () => {
     return (
-      <View key={monthOffset} style={styles.monthSection}>
-        {/* Month Subheader (only shown in expanded mode or for previous months) */}
-        {monthOffset !== 0 && (
-          <View style={styles.monthSubheader}>
-            <Text style={styles.monthSubheaderText}>{mName} {mYear}</Text>
-          </View>
-        )}
-
+      <View style={styles.monthSection}>
         {/* Day headers */}
         <View style={styles.dayHeaderRow}>
           {DAY_HEADERS.map((label, i) => (
@@ -235,8 +195,8 @@ export function HeatmapCalendar({
             <Text style={styles.titleText}>CONSISTENCY</Text>
           </View>
           <View style={styles.monthColumn}>
-            <Text style={styles.monthText}>{monthName}</Text>
-            <Text style={styles.yearText}>{year}</Text>
+            <Text style={styles.monthText}>{today.format('MMMM')}</Text>
+            <Text style={styles.yearText}>{today.year()}</Text>
           </View>
         </View>
         <TouchableOpacity
@@ -258,7 +218,7 @@ export function HeatmapCalendar({
       </View>
 
       {/* Render Current Month Grid if Expanded */}
-      {isExpanded && renderMonthGrid(0)}
+      {isExpanded && renderMonthGrid()}
     </View>
   );
 }
@@ -341,20 +301,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   monthSection: {
     marginBottom: spacing.md,
-  },
-  monthSubheader: {
-    marginTop: spacing.md,
-    marginBottom: spacing.sm,
-    paddingBottom: spacing.xs,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  monthSubheaderText: {
-    fontSize: 12,
-    fontWeight: '600',
-    fontFamily: fonts.semibold,
-    color: colors.textSecondary,
-    letterSpacing: 0.5,
   },
   dayHeaderRow: {
     flexDirection: 'row',

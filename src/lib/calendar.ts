@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import type { HabitId } from '../types';
 
 interface CalendarCell {
@@ -12,22 +12,24 @@ export interface MonthData {
   weeks: CalendarCell[][];
 }
 
+export function getMonth(firstDay: Dayjs): MonthData {
+  const key = firstDay.format('YYYY-MM');
+  const offset = firstDay.day();
+  const days = firstDay.daysInMonth();
+  const weeks = Array.from({ length: Math.ceil((offset + days) / 7) }, (_, week) =>
+    Array.from({ length: 7 }, (_, column) => {
+      const day = week * 7 + column - offset + 1;
+      return day < 1 || day > days
+        ? { day: null, date: null }
+        : { day, date: key + '-' + String(day).padStart(2, '0') };
+    }),
+  );
+  return { key, title: firstDay.format('MMMM'), weeks };
+}
+
 export function getMonths(year: number): MonthData[] {
   const january = dayjs().year(year).startOf('year');
-  return Array.from({ length: 12 }, (_, index) => {
-    const month = january.month(index);
-    const offset = month.day();
-    const days = month.daysInMonth();
-    const weeks = Array.from({ length: Math.ceil((offset + days) / 7) }, (_, week) =>
-      Array.from({ length: 7 }, (_, column) => {
-        const day = week * 7 + column - offset + 1;
-        return day < 1 || day > days
-          ? { day: null, date: null }
-          : { day, date: month.date(day).format('YYYY-MM-DD') };
-      }),
-    );
-    return { key: month.format('YYYY-MM'), title: month.format('MMMM'), weeks };
-  });
+  return Array.from({ length: 12 }, (_, index) => getMonth(january.month(index)));
 }
 
 export type DayState = 'none' | HabitId | 'both';

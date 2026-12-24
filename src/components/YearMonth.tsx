@@ -1,13 +1,15 @@
 import React from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { PixelRatio, Text, TouchableOpacity, View } from 'react-native';
 import { dayLabel, DayFilter, getDayState, matchesFilter, MonthData } from '../lib/calendar';
-import { createThemedStyles, fonts, radius, spacing } from '../lib/theme';
+import { createThemedStyles, fonts, radius } from '../lib/theme';
 import { LiquidFill } from './LiquidFill';
 
 const DAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 interface YearMonthProps {
   month: MonthData;
+  width: number;
+  height: number;
   compact: boolean;
   primary: ReadonlySet<string>;
   secondary: ReadonlySet<string>;
@@ -18,138 +20,158 @@ interface YearMonthProps {
   disabled: boolean;
 }
 
-export function YearMonth({
-  month, compact, primary, secondary, today, filter, secondaryHabitName, onDayPress, disabled,
+export const YearMonth = React.memo(function YearMonth({
+  month, width, height, compact, primary, secondary, today, filter, secondaryHabitName, onDayPress, disabled,
 }: YearMonthProps) {
   const styles = useStyles();
   const editing = !compact && !!onDayPress;
-  const rowStyle = [styles.row, compact && styles.compactGap];
+  const padding = compact ? 2 : 5;
+  const gap = compact ? 1 : 2;
+  const headerHeight = compact ? 9 : 12;
+  const titleSpace = compact ? 14 : 52;
+  const inset = 2 * (padding + 1); // Include the card border.
+  const gridWidth = width - inset - (compact ? 0 : titleSpace);
+  const gridHeight = height - inset - (compact ? titleSpace : 0);
+
+  // Allow six weeks in every grid so day sizes stay consistent across months.
+  const available = Math.min((gridWidth - 6 * gap) / 7, (gridHeight - headerHeight - 6 * gap) / 6);
+  const scale = PixelRatio.get();
+  const side = Math.max(1, Math.floor(available * scale) / scale);
+  const square = { width: side, height: side };
+  const rowStyle = [styles.row, { height: side }];
+  const headerStyle = [styles.header, { width: side, fontSize: compact ? 7 : 9, lineHeight: headerHeight }];
+  const numberStyle = [styles.number, {
+    fontSize: Math.min(compact ? 8 : 13, side * 0.54),
+    lineHeight: side,
+  }];
+  const titleStyle = compact ? { height: titleSpace, fontSize: 10 } : { width: titleSpace, fontSize: 13 };
 
   return (
     <View
-      style={[styles.card, compact && styles.compactCard]}
+      style={[styles.card, { width, height, padding }, compact && styles.compactCard]}
       aria-hidden={compact}
       pointerEvents={compact ? 'none' : 'auto'}
     >
-      <Text maxFontSizeMultiplier={1.1} style={[styles.title, compact && styles.compactTitle]}>
-        {(compact ? month.title.slice(0, 3) : month.title).toUpperCase()}
+      <Text accessibilityLabel={month.title} maxFontSizeMultiplier={1.1} style={[styles.title, titleStyle]}>
+        {month.title.slice(0, 3).toUpperCase()}
       </Text>
-      <View aria-hidden style={rowStyle}>
-        {DAY_HEADERS.map((label, index) => (
-          <Text key={index} maxFontSizeMultiplier={1.1} style={[styles.header, compact && styles.compactHeader]}>
-            {label}
-          </Text>
-        ))}
-      </View>
+      <View style={{ width: gridWidth, gap, height: compact ? headerHeight + 6 * (side + gap) : undefined }}>
+        <View aria-hidden style={[styles.row, { height: headerHeight }]}>
+          {DAY_HEADERS.map((label, index) => (
+            <Text key={index} allowFontScaling={false} style={headerStyle}>
+              {label}
+            </Text>
+          ))}
+        </View>
 
-      {month.weeks.map((week, weekIndex) => (
-        <View key={weekIndex} style={[rowStyle, styles.week]}>
-          {week.map(({ date, day }, column) => {
-            if (!date) return <View key={column} style={styles.cell} />;
+        {month.weeks.map((week, weekIndex) => (
+          <View key={weekIndex} style={rowStyle}>
+            {week.map(({ date, day }, column) => {
+              if (!date) return <View key={column} style={square} />;
 
-            const state = getDayState(primary.has(date), secondary.has(date));
-            const muted = !matchesFilter(state, filter);
-            const future = date > today;
-            const checked = !muted && state !== 'none';
-            const highlight = !muted && date === today && !checked && !editing;
-            const missed = !muted && !future && !checked && !highlight;
-            const label = date + ', ' + (future ? 'future' : dayLabel(state, secondaryHabitName));
-            const cellStyle = [
-              styles.cell,
-              compact && styles.compactCell,
-              missed && styles.missed,
-              (muted || future) && styles.inactive,
-              highlight && styles.today,
-              editing && !future && styles.editable,
-            ];
-            const content = (
-              <>
-                {checked && <LiquidFill borderRadius={compact ? 2 : 4} state={state} />}
-                <Text
-                  maxFontSizeMultiplier={1.1}
-                  style={[
-                    styles.number,
-                    compact && styles.compactNumber,
-                    checked && (state === 'both' ? styles.completeText : styles.partialText),
-                    missed && styles.missedText,
-                    highlight && styles.todayText,
-                  ]}
-                >
-                  {day}
-                </Text>
-              </>
-            );
+              const state = getDayState(primary.has(date), secondary.has(date));
+              const muted = !matchesFilter(state, filter);
+              const future = date > today;
+              const checked = !muted && state !== 'none';
+              const highlight = !muted && date === today && !checked && !editing;
+              const missed = !muted && !future && !checked && !highlight;
+              const label = compact ? undefined : date + ', ' + (future ? 'future' : dayLabel(state, secondaryHabitName));
+              const cellStyle = [
+                square,
+                styles.cell,
+                compact && styles.compactCell,
+                missed && styles.missed,
+                (muted || future) && styles.inactive,
+                highlight && styles.today,
+                editing && !future && styles.editable,
+              ];
+              const textStyle = [
+                numberStyle,
+                checked && (state === 'both' ? styles.completeText : styles.partialText),
+                missed && styles.missedText,
+                highlight && styles.todayText,
+              ];
+              const accessibility = {
+                accessible: !compact && !muted,
+                'aria-hidden': muted,
+                accessibilityLabel: label,
+              };
+              const interactive = editing && !future;
+              if (!interactive && !checked && !highlight) {
+                return (
+                  <Text key={column} {...accessibility} allowFontScaling={false} style={[cellStyle, textStyle]}>
+                    {day}
+                  </Text>
+                );
+              }
 
-            if (!editing || future) {
+              const content = (
+                <>
+                  {checked && <LiquidFill borderRadius={compact ? 2 : 4} state={state} />}
+                  <Text allowFontScaling={false} style={[textStyle, { lineHeight: side - (interactive || highlight ? 2 : 0) }]}>
+                    {day}
+                  </Text>
+                </>
+              );
+
+              if (!interactive) {
+                return (
+                  <View key={column} {...accessibility} style={cellStyle}>
+                    {content}
+                  </View>
+                );
+              }
+
               return (
-                <View
+                <TouchableOpacity
                   key={column}
-                  accessible={!compact && !muted}
-                  aria-hidden={muted}
-                  accessibilityLabel={compact ? undefined : label}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  accessibilityHint={`Cycle through ${secondaryHabitName} only, Fitness only, both and neither`}
+                  disabled={disabled}
+                  activeOpacity={0.65}
+                  onPress={() => onDayPress(date)}
                   style={cellStyle}
                 >
                   {content}
-                </View>
+                </TouchableOpacity>
               );
-            }
-
-            return (
-              <TouchableOpacity
-                key={column}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                accessibilityHint={`Cycle through ${secondaryHabitName} only, Fitness only, both and neither`}
-                disabled={disabled}
-                activeOpacity={0.65}
-                onPress={() => onDayPress(date)}
-                style={cellStyle}
-              >
-                {content}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      ))}
+            })}
+          </View>
+        ))}
+      </View>
     </View>
   );
-}
+});
 
 const useStyles = createThemedStyles((colors) => ({
   card: {
-    flex: 1,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
-    gap: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: radius.lg,
     backgroundColor: colors.surfaceSubtle,
     borderWidth: 1,
     borderColor: colors.borderSelf,
   },
-  compactCard: { padding: spacing.xs, gap: 2, borderRadius: radius.md },
+  compactCard: { flexDirection: 'column', borderRadius: radius.md },
   title: {
     color: colors.textSecondary,
     fontFamily: fonts.bold,
-    fontSize: 12,
-    lineHeight: 15,
     letterSpacing: 1,
-  },
-  compactTitle: { fontSize: 10, lineHeight: 13, textAlign: 'center' },
-  row: { flexDirection: 'row', gap: 3 },
-  compactGap: { gap: 2 },
-  week: { flex: 1 },
-  header: {
-    flex: 1,
     textAlign: 'center',
+    includeFontPadding: false,
+  },
+  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  header: {
+    textAlign: 'center',
+    includeFontPadding: false,
     color: colors.textMuted,
     fontFamily: fonts.medium,
-    fontSize: 9,
-    lineHeight: 11,
   },
-  compactHeader: { fontSize: 7, lineHeight: 9 },
   cell: {
-    flex: 1,
     borderRadius: 4,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -158,8 +180,7 @@ const useStyles = createThemedStyles((colors) => ({
   missed: { backgroundColor: colors.danger },
   today: { borderWidth: 1, borderColor: colors.primary },
   inactive: { backgroundColor: 'rgba(255, 255, 255, 0.04)' },
-  number: { color: colors.textMuted, fontFamily: fonts.medium, fontSize: 11, lineHeight: 13, zIndex: 1 },
-  compactNumber: { fontSize: 6, lineHeight: 8 },
+  number: { color: colors.textMuted, fontFamily: fonts.medium, textAlign: 'center', includeFontPadding: false },
   completeText: { color: colors.bg, fontFamily: fonts.bold },
   partialText: {
     color: '#ffffff',

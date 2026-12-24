@@ -12,6 +12,7 @@ import { alpha, createThemedStyles, useHabitTheme, fonts, radius, spacing } from
 
 const VISIBLE_MONTHS = 3;
 const LAST_START = 12 - VISIBLE_MONTHS;
+const OVERVIEW_GAP = 6;
 
 export default function YearScreen() {
   const styles = useStyles();
@@ -30,7 +31,15 @@ export default function YearScreen() {
   const todayString = today.format('YYYY-MM-DD');
   const months = useMemo(() => getMonths(year), [year]);
   const [view, setView] = useState<CalendarView>('three');
-  const [monthHeight, setMonthHeight] = useState(0);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const monthHeight = viewport.height / VISIBLE_MONTHS;
+  const compact = view === 'all' && !isEditing;
+  const monthWidth = compact
+    ? (viewport.width - 2 * spacing.sm) / 3 - OVERVIEW_GAP
+    : viewport.width - 2 * spacing.md;
+  const cardHeight = compact
+    ? (viewport.height - spacing.sm) / 4 - OVERVIEW_GAP
+    : monthHeight - spacing.sm;
   // Keep the scroll position through view changes and edits without re-rendering on scroll.
   const firstMonth = useRef(Math.floor(today.month() / VISIBLE_MONTHS) * VISIBLE_MONTHS);
   const editDay = useCallback((date: string) => {
@@ -60,6 +69,9 @@ export default function YearScreen() {
   const count = countMatchingDays(historySet, secondaryHistorySet, String(year), visibleFilter);
 
   const monthProps = {
+    width: monthWidth,
+    height: cardHeight,
+    compact,
     primary: historySet,
     secondary: secondaryHistorySet,
     today: todayString,
@@ -165,52 +177,54 @@ export default function YearScreen() {
         </View>
       )}
 
-      {view === 'all' && !isEditing ? (
-        <View style={styles.overview}>
-          {months.map((month, index) => (
-            <TouchableOpacity
-              key={month.key}
-              accessibilityRole="button"
-              accessibilityLabel={`View ${month.title} in detail`}
-              activeOpacity={0.75}
-              onPress={() => {
-                firstMonth.current = Math.min(index, LAST_START);
-                setView('three');
-              }}
-              style={styles.overviewMonth}
-            >
-              <YearMonth month={month} compact {...monthProps} />
-            </TouchableOpacity>
-          ))}
-        </View>
-      ) : (
-        <View
-          style={styles.monthList}
-          onLayout={({ nativeEvent }) => setMonthHeight(nativeEvent.layout.height / VISIBLE_MONTHS)}
-        >
-          {monthHeight > 0 && (
-            <FlatList
-              key={monthHeight}
-              data={months}
-              initialNumToRender={VISIBLE_MONTHS}
-              initialScrollIndex={firstMonth.current}
-              getItemLayout={(_, index) => ({ index, length: monthHeight, offset: index * monthHeight })}
-              snapToInterval={monthHeight}
-              decelerationRate="fast"
-              windowSize={3}
-              onScroll={({ nativeEvent }) => {
-                const index = Math.round(nativeEvent.contentOffset.y / monthHeight);
-                firstMonth.current = Math.max(0, Math.min(index, LAST_START));
-              }}
-              renderItem={({ item }) => (
-                <View style={[styles.monthSlot, { height: monthHeight }]}>
-                  <YearMonth month={item} compact={false} {...monthProps} />
-                </View>
-              )}
-            />
-          )}
-        </View>
-      )}
+      <View
+        style={styles.viewport}
+        onLayout={({ nativeEvent: { layout: { width, height } } }) => {
+          setViewport((old) => old.width === width && old.height === height ? old : { width, height });
+        }}
+      >
+        {monthHeight > 0 && loaded && (compact ? (
+          <View style={styles.overview}>
+            {months.map((month, index) => (
+              <TouchableOpacity
+                key={month.key}
+                accessibilityRole="button"
+                accessibilityLabel={`View ${month.title} in detail`}
+                activeOpacity={0.75}
+                onPress={() => {
+                  firstMonth.current = Math.min(index, LAST_START);
+                  setView('three');
+                }}
+                style={styles.overviewMonth}
+              >
+                <YearMonth month={month} {...monthProps} />
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : (
+          <FlatList
+            style={styles.monthList}
+            key={monthHeight}
+            data={months}
+            initialNumToRender={VISIBLE_MONTHS}
+            initialScrollIndex={firstMonth.current}
+            getItemLayout={(_, index) => ({ index, length: monthHeight, offset: index * monthHeight })}
+            snapToInterval={monthHeight}
+            decelerationRate="fast"
+            windowSize={3}
+            maxToRenderPerBatch={2}
+            onScroll={({ nativeEvent }) => {
+              const index = Math.round(nativeEvent.contentOffset.y / monthHeight);
+              firstMonth.current = Math.max(0, Math.min(index, LAST_START));
+            }}
+            renderItem={({ item }) => (
+              <View style={[styles.monthSlot, { height: monthHeight }]}>
+                <YearMonth month={item} {...monthProps} />
+              </View>
+            )}
+          />
+        ))}
+      </View>
 
       {isEditing && (
         <View style={styles.editActions}>
@@ -315,7 +329,8 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.sm,
   },
-  monthList: { flex: 1, paddingHorizontal: spacing.md },
+  viewport: { flex: 1 },
+  monthList: { marginHorizontal: spacing.md },
   monthSlot: { paddingBottom: spacing.sm },
   overview: {
     flex: 1,
@@ -324,7 +339,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: spacing.sm,
     paddingBottom: spacing.sm,
   },
-  overviewMonth: { width: '33.333%', height: '25%', padding: 3 },
+  overviewMonth: { width: '33.333%', height: '25%', padding: OVERVIEW_GAP / 2 },
   editActions: {
     flexDirection: 'row',
     gap: spacing.md,

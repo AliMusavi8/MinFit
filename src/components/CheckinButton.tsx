@@ -1,14 +1,26 @@
 // ─── MinFit — Flippable Two-Habit Check-in Orb ──────────
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   TouchableOpacity,
   Pressable,
   Text,
   View,
-  Animated,
-  Easing,
 } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  interpolateColor,
+  ReduceMotion,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Circle } from 'react-native-svg';
 import { HabitId } from '../types';
 import { alpha, createThemedStyles, habitColors, useHabitTheme, fonts, typography, spacing } from '../lib/theme';
@@ -22,6 +34,7 @@ interface CheckinButtonProps {
   secondaryHabitName: string;
 }
 
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const ORB_SIZE = 224;
 const CORE_SIZE = 186;
 const RING_RADIUS = 99;
@@ -38,146 +51,104 @@ export function CheckinButton({
 }: CheckinButtonProps) {
   const styles = useStyles();
   const { colors, activeHabit, setActiveHabit } = useHabitTheme();
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const holdProgress = useRef(new Animated.Value(0)).current;
-  const flipAnim = useRef(new Animated.Value(0)).current;
-  const leverAnim = useRef(new Animated.Value(0)).current;
-  const leverFillAnim = useRef(new Animated.Value(0)).current;
+  const pulse = useSharedValue(1);
+  const holdProgress = useSharedValue(0);
+  const flip = useSharedValue(0);
+  const lever = useSharedValue(activeHabit === 'primary' ? 0 : 1);
   const holdCompleted = useRef(false);
   const flipping = useRef(false);
-  const [progress, setProgress] = useState(0);
 
   const isCheckedIn = activeHabit === 'primary' ? primaryIsCheckedIn : secondaryIsCheckedIn;
   const streakCount = activeHabit === 'primary' ? primaryStreakCount : secondaryStreakCount;
   const habitLabel = activeHabit === 'primary' ? 'Day Streak' : secondaryHabitName;
 
-  useEffect(() => {
-    const pulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.06,
-          duration: 1500,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1500,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
+  useFocusEffect(useCallback(() => {
+    pulse.value = 1;
+    pulse.value = withRepeat(
+      withTiming(1.06, { duration: 1500, easing: Easing.inOut(Easing.sin) }),
+      -1,
+      true,
     );
-    pulse.start();
-    return () => pulse.stop();
-  }, [pulseAnim]);
+    return () => cancelAnimation(pulse);
+  }, [pulse]));
 
-  useEffect(() => () => holdProgress.stopAnimation(), [holdProgress]);
+  useEffect(() => () => {
+    cancelAnimation(holdProgress);
+    cancelAnimation(flip);
+    cancelAnimation(lever);
+  }, [holdProgress, flip, lever]);
 
-  useEffect(() => {
-    const listenerId = holdProgress.addListener(({ value }) => setProgress(value));
-    return () => holdProgress.removeListener(listenerId);
-  }, [holdProgress]);
-
-  useEffect(() => {
-    const toValue = activeHabit === 'primary' ? 0 : 1;
-    Animated.parallel([
-      Animated.timing(leverAnim, {
-        toValue,
-        duration: 240,
-        easing: Easing.bezier(0.65, 1.35, 0.5, 1),
-        useNativeDriver: true,
-      }),
-      Animated.timing(leverFillAnim, {
-        toValue,
-        duration: 240,
-        easing: Easing.bezier(0.65, 1.35, 0.5, 1),
-        useNativeDriver: false,
-      }),
-    ]).start();
-  }, [activeHabit, leverAnim, leverFillAnim]);
-
-  const cancelHold = useCallback(() => {
+  const cancelHold = () => {
     if (holdCompleted.current) return;
-    holdProgress.stopAnimation();
-    Animated.timing(holdProgress, {
-      toValue: 0,
-      duration: 180,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: false,
-    }).start();
-  }, [holdProgress]);
+    holdProgress.value = withTiming(0, { duration: 180, easing: Easing.out(Easing.quad) });
+  };
 
-  const flipOrb = useCallback(() => {
+  const switchHabit = () => {
+    holdCompleted.current = false;
+    holdProgress.value = 0;
+    setActiveHabit((current) => current === 'primary' ? 'secondary' : 'primary');
+  };
+
+  const finishFlip = () => {
+    flipping.current = false;
+  };
+
+  const flipOrb = () => {
     if (flipping.current) return;
     flipping.current = true;
     cancelHold();
-    Animated.timing(flipAnim, {
-      toValue: 1,
-      duration: 150,
-      easing: Easing.in(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) {
-        flipping.current = false;
-        return;
-      }
-      holdCompleted.current = false;
-      holdProgress.setValue(0);
-      setActiveHabit((current) => current === 'primary' ? 'secondary' : 'primary');
-      flipAnim.setValue(-1);
-      Animated.timing(flipAnim, {
-        toValue: 0,
-        duration: 170,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start(() => { flipping.current = false; });
+    lever.value = withTiming(activeHabit === 'primary' ? 1 : 0, {
+      duration: 240,
+      easing: Easing.bezier(0.65, 1.35, 0.5, 1),
     });
-  }, [cancelHold, flipAnim, holdProgress, setActiveHabit]);
+    // Queue both halves on the UI thread so the theme commit never gates motion.
+    flip.value = 0;
+    flip.value = withSequence(
+      withTiming(90, { duration: 150, easing: Easing.in(Easing.cubic) }, (finished) => {
+        if (finished) scheduleOnRN(switchHabit);
+      }),
+      withTiming(180, { duration: 170, easing: Easing.out(Easing.cubic) }, (finished) => {
+        if (finished) scheduleOnRN(finishFlip);
+      }),
+    );
+  };
+
+  const completeHold = () => {
+    holdCompleted.current = true;
+    onCheckin(activeHabit);
+  };
 
   const startHold = () => {
     if (isCheckedIn || flipping.current) return;
     holdCompleted.current = false;
-    holdProgress.stopAnimation();
-    holdProgress.setValue(0);
-    Animated.timing(holdProgress, {
-      toValue: 1,
+    holdProgress.value = 0;
+    // The timer enforces the hold duration even when motion is reduced.
+    holdProgress.value = withTiming(1, {
       duration: HOLD_DURATION,
       easing: Easing.linear,
-      useNativeDriver: false,
-    }).start(({ finished }) => {
-      if (finished && !holdCompleted.current) {
-        holdCompleted.current = true;
-        onCheckin(activeHabit);
-      }
+      reduceMotion: ReduceMotion.Never,
+    }, (finished) => {
+      if (finished) scheduleOnRN(completeHold);
     });
   };
 
-  const rotateY = flipAnim.interpolate({
-    inputRange: [-1, 0, 1],
-    outputRange: ['-90deg', '0deg', '90deg'],
+  const ringProps = useAnimatedProps(() => ({
+    strokeDashoffset: isCheckedIn ? 0 : RING_CIRCUMFERENCE * (1 - holdProgress.value),
+  }));
+  const orbStyle = useAnimatedStyle(() => {
+    const angle = flip.value > 90 ? flip.value - 180 : flip.value;
+    return { transform: [{ perspective: 900 }, { rotateY: `${angle}deg` }, { scale: pulse.value }] };
   });
-
-  const leverRotation = leverAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['-25deg', '25deg'],
-  });
-
-  const leverOffset = leverAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-20, 20],
-  });
-
-  const leverFillColor = leverFillAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [colors.bg, habitColors.secondary],
-  });
+  const leverStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: lever.value * 40 - 20 }, { rotate: `${lever.value * 50 - 25}deg` }],
+  }));
+  const fillStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(lever.value, [0, 1], [colors.bg, habitColors.secondary]),
+  }));
 
   return (
     <View style={styles.wrapper}>
-      <Animated.View
-        style={{ transform: [{ perspective: 900 }, { rotateY }, { scale: pulseAnim }] }}
-      >
+      <Animated.View style={orbStyle}>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={habitLabel + ': ' + streakCount + ' day streak. Hold three seconds to check in.'}
@@ -196,7 +167,7 @@ export function CheckinButton({
                 stroke={alpha(colors.primary, 0.12)}
                 strokeWidth={8}
               />
-              <Circle
+              <AnimatedCircle
                 cx={ORB_SIZE / 2}
                 cy={ORB_SIZE / 2}
                 r={RING_RADIUS}
@@ -205,7 +176,7 @@ export function CheckinButton({
                 strokeWidth={8}
                 strokeLinecap="round"
                 strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={isCheckedIn ? 0 : RING_CIRCUMFERENCE * (1 - progress)}
+                animatedProps={ringProps}
                 transform={'rotate(-90 ' + ORB_SIZE / 2 + ' ' + ORB_SIZE / 2 + ')'}
               />
             </Svg>
@@ -227,12 +198,7 @@ export function CheckinButton({
         style={styles.toggleContainer}
       >
         <View pointerEvents="none" style={styles.toggleHandleWrapper}>
-          <Animated.View
-            style={[
-              styles.toggleHandle,
-              { transform: [{ translateX: leverOffset }, { rotate: leverRotation }] },
-            ]}
-          >
+          <Animated.View style={[styles.toggleHandle, leverStyle]}>
             <View style={styles.toggleHandleKnob}>
               <View style={styles.toggleHandleKnobHighlight} />
             </View>
@@ -240,9 +206,7 @@ export function CheckinButton({
           </Animated.View>
         </View>
         <View pointerEvents="none" style={styles.toggleBase}>
-          <Animated.View
-            style={[styles.toggleBaseInside, { backgroundColor: leverFillColor }]}
-          />
+          <Animated.View style={[styles.toggleBaseInside, fillStyle]} />
         </View>
       </Pressable>
     </View>

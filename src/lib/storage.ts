@@ -129,11 +129,18 @@ function migrateStreak(value: Partial<StreakData>): StreakData {
   };
 }
 
+// Revalidate storage on focus, but keep the same immutable snapshot when
+// nothing changed today. A new local day must still refresh dates on focus.
+let lastRead: { raw: string | null; day: string; data: StreakData } | undefined;
+
 export async function getStreak(): Promise<StreakData> {
   try {
     const raw = await AsyncStorage.getItem(KEYS.STREAK);
-    if (!raw) return { ...DEFAULT_STREAK };
-    return migrateStreak(JSON.parse(raw) as Partial<StreakData>);
+    const day = new Date().toDateString();
+    if (lastRead?.raw === raw && lastRead.day === day) return lastRead.data;
+    const data = raw ? migrateStreak(JSON.parse(raw) as Partial<StreakData>) : { ...DEFAULT_STREAK };
+    lastRead = { raw, day, data };
+    return data;
   } catch {
     return { ...DEFAULT_STREAK };
   }

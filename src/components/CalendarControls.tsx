@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { startTransition, useEffect, useState } from 'react';
+import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { dayLabel, DayFilter, DayState } from '../lib/calendar';
 import { createThemedStyles, fonts, radius, spacing, useHabitTheme } from '../lib/theme';
@@ -15,55 +15,44 @@ interface CalendarControlsProps {
   secondaryHabitName: string;
 }
 
+type Menu = 'Filter' | 'View';
+type Option = { label: string; icon?: DayState };
+
 export function CalendarControls({
   filter, onFilterChange, view, onViewChange, secondaryHabitName,
 }: CalendarControlsProps) {
   const styles = useStyles();
-  return (
-    <View style={styles.row}>
-      <Dropdown<DayFilter>
-        caption="Filter"
-        value={filter}
-        onChange={onFilterChange}
-        options={{
-          all: { label: 'All days' },
-          primary: { label: dayLabel('primary', secondaryHabitName), icon: 'primary' },
-          secondary: { label: dayLabel('secondary', secondaryHabitName), icon: 'secondary' },
-          both: { label: 'Both habits', icon: 'both' },
-        }}
-      />
-      <Dropdown<CalendarView>
-        caption="View"
-        value={view}
-        onChange={onViewChange}
-        options={{ three: { label: '3 months' }, all: { label: 'All months' } }}
-      />
-    </View>
-  );
-}
-
-interface DropdownProps<T extends string> {
-  caption: string;
-  value: T;
-  onChange: (value: T) => void;
-  options: Record<T, { label: string; icon?: DayState }>;
-}
-
-function Dropdown<T extends string>({ caption, value, onChange, options }: DropdownProps<T>) {
-  const styles = useStyles();
   const { colors } = useHabitTheme();
-  const { height, width } = useWindowDimensions();
-  const trigger = useRef<View>(null);
-  const [anchor, setAnchor] = useState<{ left: number; top: number; bottom: number } | null>(null);
-  const close = () => setAnchor(null);
-  const open = () => trigger.current?.measureInWindow((x, y, _, h) => {
-    setAnchor({ left: x, top: y, bottom: y + h });
-  });
-  const above = anchor && anchor.top > height - anchor.bottom;
-  const menuWidth = Math.min(width - 2 * spacing.md, caption === 'Filter' ? 252 : 164);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [menuTop, setMenuTop] = useState(0);
+  const close = () => setMenu(null);
+  const filters: Record<DayFilter, Option> = {
+    all: { label: 'All days' },
+    primary: { label: dayLabel('primary', secondaryHabitName), icon: 'primary' },
+    secondary: { label: dayLabel('secondary', secondaryHabitName), icon: 'secondary' },
+    both: { label: 'Both habits', icon: 'both' },
+  };
+  const views: Record<CalendarView, Option> = {
+    three: { label: '3 months' }, all: { label: 'All months' },
+  };
 
-  function renderLabel(key: T, compact = false) {
-    const { icon, label } = options[key];
+  useEffect(() => {
+    if (!menu) return;
+    if (Platform.OS === 'web') {
+      const escape = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') setMenu(null);
+      };
+      window.addEventListener('keydown', escape);
+      return () => window.removeEventListener('keydown', escape);
+    }
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setMenu(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [menu]);
+
+  function renderLabel({ icon, label }: Option, compact = false) {
     return (
       <>
         {icon && <View style={styles.icon}><LiquidFill borderRadius={3} state={icon} /></View>}
@@ -79,62 +68,84 @@ function Dropdown<T extends string>({ caption, value, onChange, options }: Dropd
     );
   }
 
-  return (
-    <>
+  function trigger(caption: Menu, option: Option) {
+    const active = menu === caption;
+    return (
       <Pressable
-        ref={trigger}
         accessibilityRole="button"
-        accessibilityLabel={`${caption}, ${options[value].label}`}
-        accessibilityState={{ expanded: !!anchor }}
-        onPress={open}
-        style={[styles.trigger, caption === 'Filter' && styles.filter, anchor && styles.active]}
+        accessibilityLabel={`${caption}, ${option.label}`}
+        accessibilityState={{ expanded: active }}
+        onPress={() => setMenu(caption)}
+        style={({ pressed }) => [
+          styles.trigger, caption === 'Filter' && styles.filter, (pressed || active) && styles.active,
+        ]}
       >
         <Text style={styles.caption}>{caption.toUpperCase()}</Text>
         <View style={styles.value}>
-          {renderLabel(value, true)}
+          {renderLabel(option, true)}
           <Svg width={14} height={14} viewBox="0 0 16 16">
-            <Path d={anchor ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5'} stroke={colors.textSecondary} strokeWidth={1.6} fill="none" />
+            <Path d={active ? 'M3 10l5-5 5 5' : 'M3 6l5 5 5-5'} stroke={colors.textSecondary} strokeWidth={1.6} fill="none" />
           </Svg>
         </View>
       </Pressable>
-      {anchor && (
-        <Modal transparent onRequestClose={close}>
+    );
+  }
+
+  function choices<T extends string>(options: Record<T, Option>, value: T, onChange: (key: T) => void) {
+    return (Object.keys(options) as T[]).map((key) => (
+      <Pressable
+        key={key}
+        accessibilityRole="button"
+        accessibilityState={{ selected: key === value }}
+        accessibilityLabel={options[key].label}
+        onPress={() => {
+          close();
+          startTransition(() => onChange(key));
+        }}
+        style={({ pressed }) => [styles.option, (pressed || key === value) && styles.selected]}
+      >
+        {renderLabel(options[key])}
+        {key === value && (
+          <Svg width={16} height={16} viewBox="0 0 16 16">
+            <Path d="M2 8l4 4 8-8" stroke={colors.primary} strokeWidth={2} fill="none" />
+          </Svg>
+        )}
+      </Pressable>
+    ));
+  }
+
+  // The row and overlay are siblings inside the screen. No extra Android
+  // window or measureInWindow round trip is needed on each press.
+  return (
+    <>
+      <View
+        style={styles.row}
+        onLayout={({ nativeEvent: { layout } }) => setMenuTop(layout.y + layout.height + 6)}
+      >
+        {trigger('Filter', filters[filter])}
+        {trigger('View', views[view])}
+      </View>
+      {menu && (
+        <View style={styles.overlay} accessibilityViewIsModal onAccessibilityEscape={close}>
           <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
           <ScrollView
-            accessibilityViewIsModal
-            onAccessibilityEscape={close}
-            style={[styles.menu, {
-              width: menuWidth,
-              left: Math.min(anchor.left, width - spacing.md - menuWidth),
-              maxHeight: (above ? anchor.top : height - anchor.bottom) - spacing.lg,
-            }, above ? { bottom: height - anchor.top + 6 } : { top: anchor.bottom + 6 }]}
+            style={[styles.menu, { top: menuTop }, menu === 'View' ? styles.viewMenu : styles.filterMenu]}
           >
-            {(Object.keys(options) as T[]).map((key) => (
-              <Pressable
-                key={key}
-                accessibilityRole="button"
-                accessibilityState={{ selected: key === value }}
-                accessibilityLabel={options[key].label}
-                onPress={() => { close(); onChange(key); }}
-                style={({ pressed }) => [styles.option, (pressed || key === value) && styles.selected]}
-              >
-                {renderLabel(key)}
-                {key === value && (
-                  <Svg width={16} height={16} viewBox="0 0 16 16">
-                    <Path d="M2 8l4 4 8-8" stroke={colors.primary} strokeWidth={2} fill="none" />
-                  </Svg>
-                )}
-              </Pressable>
-            ))}
+            {menu === 'View'
+              ? choices(views, view, onViewChange)
+              : choices(filters, filter, onFilterChange)}
           </ScrollView>
-        </Modal>
+        </View>
       )}
     </>
   );
 }
 
 const useStyles = createThemedStyles((colors) => ({
-  row: { flexDirection: 'row', gap: spacing.sm },
+  row: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.md, marginBottom: spacing.sm },
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 2 },
+  viewMenu: { width: 164, right: spacing.md },
+  filterMenu: { width: 252, left: spacing.md },
   trigger: {
     flex: 1, gap: spacing.xs, paddingHorizontal: 12, paddingVertical: spacing.sm,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderLight,
@@ -147,7 +158,7 @@ const useStyles = createThemedStyles((colors) => ({
   icon: { width: 12, height: 12 },
   label: { flex: 1, color: colors.text, fontFamily: fonts.medium, fontSize: 14 },
   menu: {
-    position: 'absolute', backgroundColor: colors.surfaceContainerHigh,
+    position: 'absolute', maxHeight: '60%', maxWidth: '92%', backgroundColor: colors.surfaceContainerHigh,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.outlineVariant,
   },
   option: {

@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Text, TouchableOpacity, View } from 'react-native';
+import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import { DEFAULT_SECONDARY_HABIT_NAME, getStreak, saveCheckinHistories } from '../src/lib/storage';
 import { CalendarControls, CalendarView } from '../src/components/CalendarControls';
 import { YearMonth } from '../src/components/YearMonth';
-import { countMatchingDays, cycleDay, DayFilter, getMonths, Histories } from '../src/lib/calendar';
+import { cycleDay, DayFilter, getMonths, groupMatchingDays, Histories, MonthData } from '../src/lib/calendar';
 import { alpha, createThemedStyles, useHabitTheme, fonts, radius, spacing } from '../src/lib/theme';
 
 const VISIBLE_MONTHS = 3;
@@ -34,12 +34,23 @@ export default function YearScreen() {
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const monthHeight = viewport.height / VISIBLE_MONTHS;
   const compact = view === 'all' && !isEditing;
-  const monthWidth = compact
-    ? (viewport.width - 2 * spacing.sm) / 3 - OVERVIEW_GAP
-    : viewport.width - 2 * spacing.md;
-  const cardHeight = compact
-    ? (viewport.height - spacing.sm) / 4 - OVERVIEW_GAP
-    : monthHeight - spacing.sm;
+  const list = useRef<FlatList<MonthData>>(null);
+  const [overviewReady, setOverviewReady] = useState(false);
+  const ready = loaded && monthHeight > 0;
+
+  // Mount the overview once in idle time. Switching views then only changes
+  // visibility, keeping the detailed list and its scroll position intact.
+  useEffect(() => {
+    if (!ready || overviewReady || isEditing) return;
+    const prepare = () => startTransition(() => setOverviewReady(true));
+    if (typeof requestIdleCallback === 'undefined') {
+      const timer = setTimeout(prepare, 0);
+      return () => clearTimeout(timer);
+    }
+    const handle = requestIdleCallback(prepare);
+    return () => cancelIdleCallback(handle);
+  }, [ready, overviewReady, isEditing]);
+
   // Keep the scroll position through view changes and edits without re-rendering on scroll.
   const firstMonth = useRef(Math.floor(today.month() / VISIBLE_MONTHS) * VISIBLE_MONTHS);
   const editDay = useCallback((date: string) => {
@@ -49,33 +60,32 @@ export default function YearScreen() {
   useFocusEffect(useCallback(() => {
     let isActive = true;
     setIsEditing(false);
-    setLoaded(false);
     getStreak().then((storedStreak) => {
       if (isActive) {
-        setSecondaryHabitName(storedStreak.secondaryHabitName);
-        setLoaded(true);
-        setHistories({ primary: storedStreak.checkinHistory, secondary: storedStreak.secondaryCheckinHistory });
+        startTransition(() => {
+          setSecondaryHabitName(storedStreak.secondaryHabitName);
+          setLoaded(true);
+          const { checkinHistory: primary, secondaryCheckinHistory: secondary } = storedStreak;
+          setHistories((previous) => previous.primary === primary && previous.secondary === secondary
+            ? previous
+            : { primary, secondary });
+        });
       }
     });
-    return () => { isActive = false; };
+    return () => {
+      isActive = false;
+    };
   }, []));
 
-  const historySet = useMemo(() => new Set(checkinHistory), [checkinHistory]);
-  const secondaryHistorySet = useMemo(
-    () => new Set(secondaryCheckinHistory),
-    [secondaryCheckinHistory],
-  );
   const visibleFilter = isEditing ? 'all' : filter;
-  const count = countMatchingDays(historySet, secondaryHistorySet, String(year), visibleFilter);
+  const { byMonth, count } = useMemo(
+    () => groupMatchingDays(new Set(checkinHistory), new Set(secondaryCheckinHistory), String(year), visibleFilter),
+    [checkinHistory, secondaryCheckinHistory, year, visibleFilter],
+  );
 
   const monthProps = {
-    width: monthWidth,
-    height: cardHeight,
-    compact,
-    primary: historySet,
-    secondary: secondaryHistorySet,
+    filtered: visibleFilter !== 'all',
     today: todayString,
-    filter: visibleFilter,
     secondaryHabitName,
     disabled: isSaving,
     onDayPress: isEditing ? editDay : undefined,
@@ -166,15 +176,13 @@ export default function YearScreen() {
           <Text style={styles.editNoticeText}>MISSED &gt; PURPLE &gt; GREEN &gt; BOTH</Text>
         </View>
       ) : (
-        <View style={styles.filters}>
-          <CalendarControls
-            filter={filter}
-            onFilterChange={setFilter}
-            view={view}
-            onViewChange={setView}
-            secondaryHabitName={secondaryHabitName}
-          />
-        </View>
+        <CalendarControls
+          filter={filter}
+          onFilterChange={setFilter}
+          view={view}
+          onViewChange={setView}
+          secondaryHabitName={secondaryHabitName}
+        />
       )}
 
       <View
@@ -183,27 +191,44 @@ export default function YearScreen() {
           setViewport((old) => old.width === width && old.height === height ? old : { width, height });
         }}
       >
-        {monthHeight > 0 && loaded && (compact ? (
-          <View style={styles.overview}>
+        {ready && !isEditing && (overviewReady || compact) && (
+          <View
+            style={[styles.overview, !compact && styles.hidden]}
+            pointerEvents={compact ? 'auto' : 'none'}
+            aria-hidden={!compact}
+          >
             {months.map((month, index) => (
               <TouchableOpacity
                 key={month.key}
+                disabled={!compact}
                 accessibilityRole="button"
                 accessibilityLabel={`View ${month.title} in detail`}
                 activeOpacity={0.75}
                 onPress={() => {
                   firstMonth.current = Math.min(index, LAST_START);
+                  list.current?.scrollToIndex({ index: firstMonth.current, animated: false });
                   setView('three');
                 }}
                 style={styles.overviewMonth}
               >
-                <YearMonth month={month} {...monthProps} />
+                <YearMonth
+                  {...monthProps}
+                  month={month}
+                  days={byMonth.get(month.key)}
+                  compact
+                  width={(viewport.width - 2 * spacing.sm) / 3 - OVERVIEW_GAP}
+                  height={(viewport.height - spacing.sm) / 4 - OVERVIEW_GAP}
+                />
               </TouchableOpacity>
             ))}
           </View>
-        ) : (
+        )}
+        {ready && (
           <FlatList
-            style={styles.monthList}
+            ref={list}
+            style={[styles.monthList, compact && styles.hidden]}
+            pointerEvents={compact ? 'none' : 'auto'}
+            aria-hidden={compact}
             key={monthHeight}
             data={months}
             initialNumToRender={VISIBLE_MONTHS}
@@ -219,11 +244,18 @@ export default function YearScreen() {
             }}
             renderItem={({ item }) => (
               <View style={[styles.monthSlot, { height: monthHeight }]}>
-                <YearMonth month={item} {...monthProps} />
+                <YearMonth
+                  {...monthProps}
+                  month={item}
+                  days={byMonth.get(item.key)}
+                  compact={false}
+                  width={viewport.width - 2 * spacing.md}
+                  height={monthHeight - spacing.sm}
+                />
               </View>
             )}
           />
-        ))}
+        )}
       </View>
 
       {isEditing && (
@@ -325,15 +357,12 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 10,
     letterSpacing: 0.8,
   },
-  filters: {
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-  },
   viewport: { flex: 1 },
   monthList: { marginHorizontal: spacing.md },
   monthSlot: { paddingBottom: spacing.sm },
+  hidden: { opacity: 0, zIndex: -1 },
   overview: {
-    flex: 1,
+    ...StyleSheet.absoluteFill,
     flexDirection: 'row',
     flexWrap: 'wrap',
     paddingHorizontal: spacing.sm,

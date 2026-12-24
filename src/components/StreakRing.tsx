@@ -65,8 +65,8 @@ const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
  * Get the dates for the current week (Mon–Sun) and determine
  * which ones have been checked in.
  */
-function getWeekStatus(checkinHistory: string[], secondaryCheckinHistory: string[]) {
-  const today = dayjs();
+function getWeekStatus(checkinHistory: string[], secondaryCheckinHistory: string[], todayString: string) {
+  const today = dayjs(todayString);
   const currentDayOfWeek = today.day(); // 0=Sun
   const mondayOffset = currentDayOfWeek === 0 ? 6 : currentDayOfWeek - 1;
   const monday = today.subtract(mondayOffset, 'day');
@@ -77,8 +77,8 @@ function getWeekStatus(checkinHistory: string[], secondaryCheckinHistory: string
   return DAY_LABELS.map((label, i) => {
     const date = monday.add(i, 'day');
     const dateStr = date.format('YYYY-MM-DD');
-    const isToday = dateStr === today.format('YYYY-MM-DD');
-    const isFuture = date.isAfter(today, 'day');
+    const isToday = dateStr === todayString;
+    const isFuture = dateStr > todayString;
     const state = getDayState(historySet.has(dateStr), secondaryHistorySet.has(dateStr));
     return { label, dateStr, isToday, isFuture, state, isCheckedIn: state !== 'none' };
   });
@@ -94,7 +94,11 @@ export function StreakRing({
 }: StreakRingProps) {
   const styles = useStyles();
   const { colors } = useHabitTheme();
-  const weekStatus = getWeekStatus(checkinHistory, secondaryCheckinHistory);
+  const todayString = dayjs().format('YYYY-MM-DD');
+  const weekStatus = React.useMemo(
+    () => getWeekStatus(checkinHistory, secondaryCheckinHistory, todayString),
+    [checkinHistory, secondaryCheckinHistory, todayString],
+  );
 
   return (
     <View style={styles.container}>

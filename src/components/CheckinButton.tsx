@@ -17,7 +17,6 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
-  withSequence,
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -53,7 +52,6 @@ export function CheckinButton({
   const { colors, activeHabit, setActiveHabit } = useHabitTheme();
   const pulse = useSharedValue(1);
   const holdProgress = useSharedValue(0);
-  const flip = useSharedValue(0);
   const lever = useSharedValue(activeHabit === 'primary' ? 0 : 1);
   const holdCompleted = useRef(false);
   const flipping = useRef(false);
@@ -74,19 +72,12 @@ export function CheckinButton({
 
   useEffect(() => () => {
     cancelAnimation(holdProgress);
-    cancelAnimation(flip);
     cancelAnimation(lever);
-  }, [holdProgress, flip, lever]);
+  }, [holdProgress, lever]);
 
   const cancelHold = () => {
     if (holdCompleted.current) return;
     holdProgress.value = withTiming(0, { duration: 180, easing: Easing.out(Easing.quad) });
-  };
-
-  const switchHabit = () => {
-    holdCompleted.current = false;
-    holdProgress.value = 0;
-    setActiveHabit((current) => current === 'primary' ? 'secondary' : 'primary');
   };
 
   const finishFlip = () => {
@@ -96,21 +87,16 @@ export function CheckinButton({
   const flipOrb = () => {
     if (flipping.current) return;
     flipping.current = true;
-    cancelHold();
-    lever.value = withTiming(activeHabit === 'primary' ? 1 : 0, {
+    holdCompleted.current = false;
+    holdProgress.value = 0;
+    const nextHabit = activeHabit === 'primary' ? 'secondary' : 'primary';
+
+    // Start the theme render on press. Both transforms share one UI-thread clock.
+    lever.value = withTiming(nextHabit === 'secondary' ? 1 : 0, {
       duration: 240,
-      easing: Easing.bezier(0.65, 1.35, 0.5, 1),
-    });
-    // Queue both halves on the UI thread so the theme commit never gates motion.
-    flip.value = 0;
-    flip.value = withSequence(
-      withTiming(90, { duration: 150, easing: Easing.in(Easing.cubic) }, (finished) => {
-        if (finished) scheduleOnRN(switchHabit);
-      }),
-      withTiming(180, { duration: 170, easing: Easing.out(Easing.cubic) }, (finished) => {
-        if (finished) scheduleOnRN(finishFlip);
-      }),
-    );
+      easing: Easing.inOut(Easing.cubic),
+    }, () => scheduleOnRN(finishFlip));
+    setActiveHabit(nextHabit);
   };
 
   const completeHold = () => {
@@ -136,7 +122,7 @@ export function CheckinButton({
     strokeDashoffset: isCheckedIn ? 0 : RING_CIRCUMFERENCE * (1 - holdProgress.value),
   }));
   const orbStyle = useAnimatedStyle(() => {
-    const angle = flip.value > 90 ? flip.value - 180 : flip.value;
+    const angle = (lever.value > 0.5 ? lever.value - 1 : lever.value) * 180;
     return { transform: [{ perspective: 900 }, { rotateY: `${angle}deg` }, { scale: pulse.value }] };
   });
   const leverStyle = useAnimatedStyle(() => ({

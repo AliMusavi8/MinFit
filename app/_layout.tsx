@@ -13,9 +13,6 @@ import {
   Text,
   TextInput,
   Pressable,
-  LayoutAnimation,
-  Platform,
-  UIManager,
   Animated,
   Easing,
 } from 'react-native';
@@ -27,10 +24,6 @@ import { alpha, createThemedStyles, fonts, HabitThemeContext, spacing, useHabitT
 let defaultFontConfigured = false;
 const DefaultText = Text as typeof Text & { defaultProps?: { style?: unknown } };
 const DefaultTextInput = TextInput as typeof TextInput & { defaultProps?: { style?: unknown } };
-
-if (Platform.OS === 'android') {
-  UIManager.setLayoutAnimationEnabledExperimental?.(true);
-}
 
 // Simple SVG icon components
 function HomeIcon({ focused, color, size = 26 }: { focused: boolean; color: ColorValue; size?: number }) {
@@ -152,7 +145,7 @@ function TabButton({
   useEffect(() => {
     Animated.timing(openAnim, {
       toValue: focused ? 1 : 0,
-      duration: 280,
+      duration: 130,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
@@ -224,7 +217,6 @@ function AppTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps
             });
 
             if (!focused && !event.defaultPrevented) {
-              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
               navigation.navigate(route.name, route.params);
             }
           };
@@ -271,18 +263,18 @@ export default function RootLayout() {
   );
 }
 
-function Navigation() {
-  const styles = useStyles();
-  const { colors } = useHabitTheme();
+// Let the screens and tab bar consume the palette without rebuilding the navigator.
+const Navigation = React.memo(function Navigation() {
   return (
-    <View style={styles.container}>
+    <View style={{ flex: 1 }}>
       <StatusBar style="light" />
       <Tabs
         tabBar={(props) => <AppTabBar {...props} />}
         screenOptions={{
           headerShown: false,
-          animation: 'fade',
-          sceneStyle: { backgroundColor: colors.bg },
+          animation: 'none',
+          freezeOnBlur: true,
+          sceneStyle: { backgroundColor: 'transparent' },
         }}
       >
         <Tabs.Screen
@@ -307,7 +299,6 @@ function Navigation() {
           name="year"
           options={{
             href: null,
-            freezeOnBlur: true,
           }}
         />
         <Tabs.Screen
@@ -319,10 +310,9 @@ function Navigation() {
       </Tabs>
     </View>
   );
-}
+});
 
 const useStyles = createThemedStyles((colors) => ({
-  container: { flex: 1, backgroundColor: colors.bg },
   tabBar: {
     backgroundColor: colors.bg,
     borderTopWidth: StyleSheet.hairlineWidth,

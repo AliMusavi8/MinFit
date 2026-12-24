@@ -1,7 +1,7 @@
 import React from 'react';
 import { PixelRatio, Text, TouchableOpacity, View } from 'react-native';
-import { dayLabel, DayFilter, getDayState, matchesFilter, MonthData } from '../lib/calendar';
-import { createThemedStyles, fonts, radius } from '../lib/theme';
+import { dayLabel, DayState, MonthData } from '../lib/calendar';
+import { createThemedStyles, fonts, habitColors, radius } from '../lib/theme';
 import { LiquidFill } from './LiquidFill';
 
 const DAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -11,17 +11,16 @@ interface YearMonthProps {
   width: number;
   height: number;
   compact: boolean;
-  primary: ReadonlySet<string>;
-  secondary: ReadonlySet<string>;
+  days?: ReadonlyMap<string, DayState>;
   today: string;
-  filter: DayFilter;
+  filtered: boolean;
   secondaryHabitName: string;
   onDayPress?: (date: string) => void;
   disabled: boolean;
 }
 
 export const YearMonth = React.memo(function YearMonth({
-  month, width, height, compact, primary, secondary, today, filter, secondaryHabitName, onDayPress, disabled,
+  month, width, height, compact, days, today, filtered, secondaryHabitName, onDayPress, disabled,
 }: YearMonthProps) {
   const styles = useStyles();
   const editing = !compact && !!onDayPress;
@@ -69,10 +68,10 @@ export const YearMonth = React.memo(function YearMonth({
             {week.map(({ date, day }, column) => {
               if (!date) return <View key={column} style={square} />;
 
-              const state = getDayState(primary.has(date), secondary.has(date));
-              const muted = !matchesFilter(state, filter);
+              const state = days?.get(date) ?? 'none';
+              const muted = filtered && state === 'none';
               const future = date > today;
-              const checked = !muted && state !== 'none';
+              const checked = state !== 'none';
               const highlight = !muted && date === today && !checked && !editing;
               const missed = !muted && !future && !checked && !highlight;
               const label = compact ? undefined : date + ', ' + (future ? 'future' : dayLabel(state, secondaryHabitName));
@@ -82,6 +81,7 @@ export const YearMonth = React.memo(function YearMonth({
                 compact && styles.compactCell,
                 missed && styles.missed,
                 (muted || future) && styles.inactive,
+                checked && !editing && (state === 'primary' ? styles.emptyHalf : styles.secondary),
                 highlight && styles.today,
                 editing && !future && styles.editable,
               ];
@@ -107,7 +107,11 @@ export const YearMonth = React.memo(function YearMonth({
 
               const content = (
                 <>
-                  {checked && <LiquidFill borderRadius={compact ? 2 : 4} state={state} />}
+                  {/* Read-only cells already clip the bottom half to the square. */}
+                  {checked && (editing
+                    ? <LiquidFill borderRadius={4} state={state} />
+                    : <View pointerEvents="none" style={[styles.bottomHalf, state === 'secondary' ? styles.emptyHalf : styles.primary]} />
+                  )}
                   <Text allowFontScaling={false} style={[textStyle, { lineHeight: side - (interactive || highlight ? 2 : 0) }]}>
                     {day}
                   </Text>
@@ -175,6 +179,10 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  bottomHalf: { position: 'absolute', top: '50%', bottom: 0, left: 0, right: 0 },
+  primary: { backgroundColor: habitColors.primary },
+  secondary: { backgroundColor: habitColors.secondary },
+  emptyHalf: { backgroundColor: '#343438' },
   compactCell: { borderRadius: 2 },
   editable: { borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.18)' },
   missed: { backgroundColor: colors.danger },

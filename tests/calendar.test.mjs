@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { countMatchingDays, cycleDay, getDayState, getMonths, matchesFilter } from '../src/lib/calendar.ts';
+import { groupMatchingDays, cycleDay, getDayState, getMonths, matchesFilter } from '../src/lib/calendar.ts';
 
 test('each half-day filter excludes full days and the other half', () => {
   for (const [fitness, second, expected] of [
@@ -22,11 +22,14 @@ test('active and filtered totals count distinct dates in the selected month or y
   const fitness = new Set(['2024-02-28', '2024-02-29', '2024-03-01']);
   const second = new Set(['2023-02-27', '2024-02-27', '2024-02-29']);
   const totals = (period) => ['all', 'primary', 'secondary', 'both'].map(
-    (filter) => countMatchingDays(fitness, second, period, filter),
+    (filter) => groupMatchingDays(fitness, second, period, filter).count,
   );
   assert.deepEqual(totals('2024-02'), [3, 1, 1, 1]);
   assert.deepEqual(totals('2024'), [4, 2, 1, 1]);
   assert.deepEqual(totals('2025'), [0, 0, 0, 0]);
+  const { byMonth } = groupMatchingDays(fitness, second, '2024', 'both');
+  assert.deepEqual([...byMonth.keys()], ['2024-02']);
+  assert.deepEqual([...byMonth.get('2024-02')], [['2024-02-29', 'both']]);
 });
 
 test('successive taps cycle through both halves without changing other dates or the saved snapshot', () => {

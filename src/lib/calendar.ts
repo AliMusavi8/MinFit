@@ -46,20 +46,29 @@ export function matchesFilter(state: DayState, filter: DayFilter) {
   return filter === 'all' || state === filter;
 }
 
-// Count distinct check-in dates for a local year (YYYY) or month (YYYY-MM).
-export function countMatchingDays(
+// Build the month grids and their total from the same distinct dates.
+export function groupMatchingDays(
   primary: ReadonlySet<string>,
   secondary: ReadonlySet<string>,
   period: string,
   filter: DayFilter,
 ) {
+  const byMonth = new Map<string, Map<string, DayState>>();
   let count = 0;
   for (const date of new Set([...primary, ...secondary])) {
-    if (date.startsWith(period + '-') && matchesFilter(getDayState(primary.has(date), secondary.has(date)), filter)) {
-      count++;
+    if (!date.startsWith(period + '-')) continue;
+    const state = getDayState(primary.has(date), secondary.has(date));
+    if (!matchesFilter(state, filter)) continue;
+    const key = date.slice(0, 7);
+    let days = byMonth.get(key);
+    if (!days) {
+      days = new Map();
+      byMonth.set(key, days);
     }
+    days.set(date, state);
+    count++;
   }
-  return count;
+  return { byMonth, count };
 }
 
 export function dayLabel(state: DayState, secondaryHabitName: string) {

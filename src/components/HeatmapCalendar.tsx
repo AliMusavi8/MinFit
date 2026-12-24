@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, LayoutAnimation } from 'react-native';
 import dayjs from 'dayjs';
-import { dayLabel, getMonth, getDayState } from '../lib/calendar';
+import { dayLabel, getMonth, getDayState, type DayState } from '../lib/calendar';
 import { alpha, createThemedStyles, habitColors, fonts, spacing, radius } from '../lib/theme';
 import { LiquidFill } from './LiquidFill';
 
@@ -48,7 +48,7 @@ export function HeatmapCalendar({
 
   const toggleExpanded = () => {
     LayoutAnimation.configureNext({
-      duration: 320,
+      duration: 180,
       create: {
         type: LayoutAnimation.Types.easeInEaseOut,
         property: LayoutAnimation.Properties.opacity,
@@ -70,6 +70,21 @@ export function HeatmapCalendar({
   };
 
   const renderMonthGrid = () => {
+    const fitsLastWeek = weeksList[weeksList.length - 1][5].day === null;
+    const yearButton = onViewYear && (
+      <View style={styles.yearSlot}>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="View yearly consistency"
+          activeOpacity={0.7}
+          style={styles.yearButton}
+          onPress={onViewYear}
+        >
+          <Text adjustsFontSizeToFit numberOfLines={1} style={styles.yearButtonText}>12 MONTHS</Text>
+        </TouchableOpacity>
+      </View>
+    );
+
     return (
       <View style={styles.monthSection}>
         {/* Day headers */}
@@ -82,100 +97,24 @@ export function HeatmapCalendar({
         </View>
 
         {/* Calendar grid */}
-        {weeksList.map((week, wi) => (
-          <View key={wi} style={styles.weekRow}>
-            {week.map((cell, ci) => {
-              const active = cell.state !== 'none';
-              const missed = !active && !cell.isToday && !cell.isFuture;
-              const highlightToday = cell.isToday && !active;
-              const showYearButton = Boolean(
-                onViewYear
-                && wi === weeksList.length - 1
-                && ci === week.length - 1
-                && cell.day === null
-                && week[ci - 1]?.day === null
-              );
+        {weeksList.map((week, wi) => {
+          const showButton = yearButton && fitsLastWeek && wi === weeksList.length - 1;
+          const days = showButton ? week.slice(0, -2) : week;
+          return (
+            <View key={wi} style={styles.weekRow}>
+              {days.map((cell, ci) => cell.day === null
+                ? <View key={ci} style={styles.cellWrapper} />
+                : <CalendarDay key={ci} {...cell} secondaryHabitName={secondaryHabitName} />
+              )}
+              {showButton && yearButton}
+            </View>
+          );
+        })}
 
-              return (
-                <View key={ci} style={styles.cellWrapper}>
-                  {cell.day !== null ? (
-                    <>
-                      {active && (
-                        <View style={[
-                          styles.cellGlow,
-                          cell.state === 'secondary' && styles.secondaryGlow,
-                          cell.state === 'both' && styles.bothGlow,
-                        ]} />
-                      )}
-                      <View
-                        accessible
-                        accessibilityLabel={cell.dateStr + ', ' + (cell.isFuture ? 'future' : dayLabel(cell.state, secondaryHabitName))}
-                        style={[
-                          styles.cell,
-                          cell.isFuture && !active && styles.cellFuture,
-                          missed && styles.cellMissed,
-                        ]}
-                      >
-                        {highlightToday && (
-                          <View collapsable={false} pointerEvents="none" style={styles.cellToday} />
-                        )}
-                        {active && (
-                          <LiquidFill borderRadius={8} state={cell.state} />
-                        )}
-                        <View collapsable={false} pointerEvents="none" style={styles.cellForeground}>
-                          <Text
-                            style={[
-                              styles.cellText,
-                              active && cell.state === 'both' && styles.cellTextActive,
-                              active && cell.state !== 'both' && styles.cellTextHalf,
-                              highlightToday && styles.cellTextToday,
-                              cell.isFuture && !active && styles.cellTextFuture,
-                              missed && styles.cellTextMissed,
-                            ]}
-                          >
-                            {cell.day}
-                          </Text>
-                        </View>
-                      </View>
-                    </>
-                  ) : showYearButton ? (
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel="View yearly consistency"
-                      activeOpacity={0.7}
-                      style={styles.yearButton}
-                      onPress={onViewYear}
-                    >
-                      <Text style={styles.yearButtonText}>12 MONTHS</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <View style={styles.cellEmpty} />
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        ))}
-
-        {onViewYear && weeksList[weeksList.length - 1][5].day !== null && (
+        {yearButton && !fitsLastWeek && (
           <View style={styles.weekRow}>
-            {DAY_HEADERS.map((_, index) => (
-              <View key={index} style={styles.cellWrapper}>
-                {index === 6 ? (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel="View yearly consistency"
-                    activeOpacity={0.7}
-                    style={styles.yearButton}
-                    onPress={onViewYear}
-                  >
-                    <Text style={styles.yearButtonText}>12 MONTHS</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View style={styles.cellEmpty} />
-                )}
-              </View>
-            ))}
+            <View style={styles.yearSpacer} />
+            {yearButton}
           </View>
         )}
       </View>
@@ -222,6 +161,64 @@ export function HeatmapCalendar({
     </View>
   );
 }
+
+interface CalendarDayProps {
+  day: number | null;
+  dateStr: string | null;
+  state: DayState;
+  isToday: boolean;
+  isFuture: boolean;
+  secondaryHabitName: string;
+}
+
+const CalendarDay = React.memo(function CalendarDay({ secondaryHabitName, ...dayInfo }: CalendarDayProps) {
+  const styles = useStyles();
+  const active = dayInfo.state !== 'none';
+  const missed = !active && !dayInfo.isToday && !dayInfo.isFuture;
+  const highlightToday = dayInfo.isToday && !active;
+
+  return (
+    <View style={styles.cellWrapper}>
+      {active && (
+        <View style={[
+          styles.cellGlow,
+          dayInfo.state === 'secondary' && styles.secondaryGlow,
+          dayInfo.state === 'both' && styles.bothGlow,
+        ]} />
+      )}
+      <View
+        accessible
+        accessibilityLabel={dayInfo.dateStr + ', ' + (dayInfo.isFuture ? 'future' : dayLabel(dayInfo.state, secondaryHabitName))}
+        style={[
+          styles.cell,
+          dayInfo.isFuture && !active && styles.cellFuture,
+          missed && styles.cellMissed,
+        ]}
+      >
+        {highlightToday && (
+          <View collapsable={false} pointerEvents="none" style={styles.cellToday} />
+        )}
+        {active && (
+          <LiquidFill borderRadius={8} state={dayInfo.state} />
+        )}
+        <View collapsable={false} pointerEvents="none" style={styles.cellForeground}>
+          <Text
+            style={[
+              styles.cellText,
+              active && dayInfo.state === 'both' && styles.cellTextActive,
+              active && dayInfo.state !== 'both' && styles.cellTextHalf,
+              highlightToday && styles.cellTextToday,
+              dayInfo.isFuture && !active && styles.cellTextFuture,
+              missed && styles.cellTextMissed,
+            ]}
+          >
+            {dayInfo.day}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+});
 
 const CELL_SIZE = 36;
 
@@ -327,16 +324,18 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
   },
   cell: {
-    width: CELL_SIZE,
-    height: CELL_SIZE,
+    width: '90%',
+    maxWidth: CELL_SIZE,
+    aspectRatio: 1,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cellGlow: {
     position: 'absolute',
-    width: CELL_SIZE + 6,
-    height: CELL_SIZE + 6,
+    width: '100%',
+    maxWidth: CELL_SIZE + 6,
+    aspectRatio: 1,
     borderRadius: 10,
     backgroundColor: alpha(habitColors.primary, 0.14),
   },
@@ -365,14 +364,16 @@ const useStyles = createThemedStyles((colors) => ({
     shadowRadius: 6,
     elevation: 4,
   },
-  cellEmpty: {
-    width: CELL_SIZE,
-    height: CELL_SIZE,
+  yearSpacer: { flex: 5 },
+  yearSlot: {
+    flex: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   yearButton: {
-    width: CELL_SIZE * 2 + spacing.sm,
+    width: '95%',
+    maxWidth: CELL_SIZE * 2 + spacing.sm,
     height: CELL_SIZE,
-    transform: [{ translateX: -(CELL_SIZE + spacing.sm) / 2 }],
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',

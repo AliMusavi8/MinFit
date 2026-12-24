@@ -24,9 +24,9 @@
 ---
 
 <p align="center">
-  <img src="./assets/minfit-daily-showcase.png" alt="MinFit daily tracking screen" width="260" />
-  &nbsp;&nbsp;
-  <img src="./assets/minfit-consistency-showcase.png" alt="MinFit consistency screen" width="260" />
+  <img src="./docs/images/daily.png" alt="Home screen showing a 21-day fitness streak and weekly check-ins" width="31%" />
+  <img src="./docs/images/calendar.png" alt="Three-month calendar with green and purple check-ins for both habits" width="31%" />
+  <img src="./docs/images/journal.png" alt="Private journal with sample reading and workout notes" width="31%" />
 </p>
 
 MinFit helps you build two daily habits without accounts, subscriptions, or unnecessary complexity. Your check-ins, streaks, and notes stay on your device.

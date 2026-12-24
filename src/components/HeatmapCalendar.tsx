@@ -382,6 +382,9 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: alpha(colors.primary, 0.35),
   },
   yearButtonText: {
+    width: '100%',
+    textAlign: 'center',
+    includeFontPadding: false,
     color: colors.primary,
     fontSize: 11,
     fontFamily: fonts.bold,

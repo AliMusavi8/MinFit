@@ -37,7 +37,8 @@ export const YearMonth = React.memo(function YearMonth({
   const scale = PixelRatio.get();
   const side = Math.max(1, Math.floor(available * scale) / scale);
   const square = { width: side, height: side };
-  const rowStyle = [styles.row, { height: side }];
+  const row = compact ? styles.row : [styles.row, { justifyContent: 'center' as const, gap }];
+  const rowStyle = [row, { height: side }];
   const headerStyle = [styles.header, { width: side, fontSize: compact ? 7 : 9, lineHeight: headerHeight }];
   const numberStyle = [styles.number, {
     fontSize: Math.min(compact ? 8 : 13, side * 0.54),
@@ -55,7 +56,7 @@ export const YearMonth = React.memo(function YearMonth({
         {month.title.slice(0, 3).toUpperCase()}
       </Text>
       <View style={{ width: gridWidth, gap, height: compact ? headerHeight + 6 * (side + gap) : undefined }}>
-        <View aria-hidden style={[styles.row, { height: headerHeight }]}>
+        <View aria-hidden style={[row, { height: headerHeight }]}>
           {DAY_HEADERS.map((label, index) => (
             <Text key={index} allowFontScaling={false} style={headerStyle}>
               {label}

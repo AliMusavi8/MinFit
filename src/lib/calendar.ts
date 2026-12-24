@@ -1,4 +1,34 @@
+import dayjs from 'dayjs';
 import type { HabitId } from '../types';
+
+interface CalendarCell {
+  day: number | null;
+  date: string | null;
+}
+
+export interface MonthData {
+  key: string;
+  title: string;
+  weeks: CalendarCell[][];
+}
+
+export function getMonths(year: number): MonthData[] {
+  const january = dayjs().year(year).startOf('year');
+  return Array.from({ length: 12 }, (_, index) => {
+    const month = january.month(index);
+    const offset = month.day();
+    const days = month.daysInMonth();
+    const weeks = Array.from({ length: Math.ceil((offset + days) / 7) }, (_, week) =>
+      Array.from({ length: 7 }, (_, column) => {
+        const day = week * 7 + column - offset + 1;
+        return day < 1 || day > days
+          ? { day: null, date: null }
+          : { day, date: month.date(day).format('YYYY-MM-DD') };
+      }),
+    );
+    return { key: month.format('YYYY-MM'), title: month.format('MMMM'), weeks };
+  });
+}
 
 export type DayState = 'none' | HabitId | 'both';
 export type DayFilter = 'all' | HabitId | 'both';

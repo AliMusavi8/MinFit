@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { countMatchingDays, cycleDay, getDayState, matchesFilter } from '../src/lib/calendar.ts';
+import { countMatchingDays, cycleDay, getDayState, getMonths, matchesFilter } from '../src/lib/calendar.ts';
 
 test('each half-day filter excludes full days and the other half', () => {
   for (const [fitness, second, expected] of [
@@ -39,4 +39,29 @@ test('successive taps cycle through both halves without changing other dates or 
   }
   assert.deepEqual(current, original);
   assert.deepEqual(original, { primary: ['2026-12-23'], secondary: ['2026-12-22'] });
+});
+
+test('both month layouts cover the entire year with Sunday-first weeks and no empty rows', () => {
+  for (const [year, days] of [[2024, 366], [2026, 365], [2100, 365]]) {
+    const months = getMonths(year);
+    assert.equal(months.length, 12);
+    const dates = [];
+    for (const { weeks } of months) {
+      for (const week of weeks) {
+        assert.equal(week.length, 7);
+        assert.ok(week.some((cell) => cell.date));
+        week.forEach(({ date }, column) => {
+          if (!date) return;
+          assert.equal(new Date(date).getUTCDay(), column);
+          dates.push(date);
+        });
+      }
+    }
+    assert.equal(dates.length, days);
+    assert.equal(new Set(dates).size, days);
+    assert.equal(dates[0], year + '-01-01');
+    assert.equal(dates.at(-1), year + '-12-31');
+  }
+  assert.equal(getMonths(2026)[4].weeks.length, 6);
+  assert.equal(getMonths(2026)[1].weeks.length, 4);
 });

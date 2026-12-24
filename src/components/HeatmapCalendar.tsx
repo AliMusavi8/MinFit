@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, LayoutAnimation } from 'react-native';
 import dayjs from 'dayjs';
-import { CalendarFilter } from './CalendarFilter';
-import { countMatchingDays, dayLabel, DayFilter, DayState, getDayState, matchesFilter } from '../lib/calendar';
+import { dayLabel, DayState, getDayState } from '../lib/calendar';
 import { alpha, createThemedStyles, habitColors, fonts, spacing, radius } from '../lib/theme';
 import { LiquidFill } from './LiquidFill';
 
@@ -29,7 +28,6 @@ export function HeatmapCalendar({
   onLayoutChange,
 }: HeatmapCalendarProps) {
   const styles = useStyles();
-  const [filter, setFilter] = useState<DayFilter>('all');
   const [isExpanded, setIsExpanded] = useState(false);
   const today = dayjs();
   const historySet = new Set(checkinHistory);
@@ -65,7 +63,6 @@ export function HeatmapCalendar({
     const mName = targetMonth.format('MMMM');
     const mYear = targetMonth.format('YYYY');
 
-    const count = countMatchingDays(historySet, secondaryHistorySet, targetMonth.format('YYYY-MM'), filter);
     const daysInMonth = targetMonth.daysInMonth();
     const firstDayOfMonth = targetMonth.startOf('month').day();
 
@@ -115,11 +112,6 @@ export function HeatmapCalendar({
           </View>
         )}
 
-        <CalendarFilter value={filter} onChange={setFilter} secondaryHabitName={secondaryHabitName} />
-        <Text accessibilityLiveRegion="polite" style={styles.count}>
-          {count} {filter === 'all' ? 'active' : 'matching'} {count === 1 ? 'day' : 'days'}
-        </Text>
-
         {/* Day headers */}
         <View style={styles.dayHeaderRow}>
           {DAY_HEADERS.map((label, i) => (
@@ -133,10 +125,9 @@ export function HeatmapCalendar({
         {weeksList.map((week, wi) => (
           <View key={wi} style={styles.weekRow}>
             {week.map((cell, ci) => {
-              const muted = !matchesFilter(cell.state, filter);
-              const active = !muted && cell.state !== 'none';
-              const missed = !muted && !active && !cell.isToday && !cell.isFuture;
-              const highlightToday = !muted && cell.isToday && !active;
+              const active = cell.state !== 'none';
+              const missed = !active && !cell.isToday && !cell.isFuture;
+              const highlightToday = cell.isToday && !active;
               const showYearButton = Boolean(
                 onViewYear
                 && wi === weeksList.length - 1
@@ -157,12 +148,11 @@ export function HeatmapCalendar({
                         ]} />
                       )}
                       <View
-                        accessible={!muted}
-                        aria-hidden={muted}
+                        accessible
                         accessibilityLabel={cell.dateStr + ', ' + (cell.isFuture ? 'future' : dayLabel(cell.state, secondaryHabitName))}
                         style={[
                           styles.cell,
-                          (muted || cell.isFuture) && !active && styles.cellFuture,
+                          cell.isFuture && !active && styles.cellFuture,
                           missed && styles.cellMissed,
                         ]}
                       >
@@ -179,7 +169,7 @@ export function HeatmapCalendar({
                               active && cell.state === 'both' && styles.cellTextActive,
                               active && cell.state !== 'both' && styles.cellTextHalf,
                               highlightToday && styles.cellTextToday,
-                              (muted || cell.isFuture) && !active && styles.cellTextFuture,
+                              cell.isFuture && !active && styles.cellTextFuture,
                               missed && styles.cellTextMissed,
                             ]}
                           >
@@ -365,12 +355,6 @@ const useStyles = createThemedStyles((colors) => ({
     fontFamily: fonts.semibold,
     color: colors.textSecondary,
     letterSpacing: 0.5,
-  },
-  count: {
-    fontSize: 11,
-    fontFamily: fonts.medium,
-    color: colors.textSecondary,
-    marginBottom: spacing.sm,
   },
   dayHeaderRow: {
     flexDirection: 'row',

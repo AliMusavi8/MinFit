@@ -3,64 +3,15 @@ import { Alert, FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
-import dayjs, { Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
 import { DEFAULT_SECONDARY_HABIT_NAME, getStreak, saveCheckinHistories } from '../src/lib/storage';
-import { CalendarFilter } from '../src/components/CalendarFilter';
-import { countMatchingDays, cycleDay, dayLabel, DayFilter, getDayState, Histories, matchesFilter } from '../src/lib/calendar';
+import { CalendarControls, CalendarView } from '../src/components/CalendarControls';
+import { YearMonth } from '../src/components/YearMonth';
+import { countMatchingDays, cycleDay, DayFilter, getMonths, Histories } from '../src/lib/calendar';
 import { alpha, createThemedStyles, useHabitTheme, fonts, radius, spacing } from '../src/lib/theme';
-import { LiquidFill } from '../src/components/LiquidFill';
 
-const DAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-
-interface CalendarCell {
-  day: number | null;
-  date: string | null;
-}
-
-interface MonthData {
-  key: string;
-  title: string;
-  weeks: CalendarCell[][];
-}
-
-interface MonthRow {
-  key: string;
-  months: MonthData[];
-}
-
-function getMonthCells(month: Dayjs): CalendarCell[][] {
-  const cells: CalendarCell[] = [];
-
-  for (let index = 0; index < month.startOf('month').day(); index += 1) {
-    cells.push({ day: null, date: null });
-  }
-
-  for (let day = 1; day <= month.daysInMonth(); day += 1) {
-    cells.push({ day, date: month.date(day).format('YYYY-MM-DD') });
-  }
-
-  while (cells.length < 42) {
-    cells.push({ day: null, date: null });
-  }
-
-  return Array.from({ length: 6 }, (_, index) => cells.slice(index * 7, index * 7 + 7));
-}
-
-function getMonthRows(year: number): MonthRow[] {
-  const months = Array.from({ length: 12 }, (_, monthIndex) => {
-    const month = dayjs().year(year).month(monthIndex).startOf('month');
-    return {
-      key: month.format('YYYY-MM'),
-      title: month.format('MMM').toUpperCase(),
-      weeks: getMonthCells(month),
-    };
-  });
-
-  return Array.from({ length: 6 }, (_, rowIndex) => ({
-    key: String(rowIndex),
-    months: months.slice(rowIndex * 2, rowIndex * 2 + 2),
-  }));
-}
+const VISIBLE_MONTHS = 3;
+const LAST_START = 12 - VISIBLE_MONTHS;
 
 export default function YearScreen() {
   const styles = useStyles();
@@ -77,7 +28,14 @@ export default function YearScreen() {
   const today = dayjs();
   const year = today.year();
   const todayString = today.format('YYYY-MM-DD');
-  const monthRows = useMemo(() => getMonthRows(year), [year]);
+  const months = useMemo(() => getMonths(year), [year]);
+  const [view, setView] = useState<CalendarView>('three');
+  const [monthHeight, setMonthHeight] = useState(0);
+  // Keep the scroll position through view changes and edits without re-rendering on scroll.
+  const firstMonth = useRef(Math.floor(today.month() / VISIBLE_MONTHS) * VISIBLE_MONTHS);
+  const editDay = useCallback((date: string) => {
+    setHistories((current) => cycleDay(current, date));
+  }, []);
 
   useFocusEffect(useCallback(() => {
     let isActive = true;
@@ -100,6 +58,16 @@ export default function YearScreen() {
   );
   const visibleFilter = isEditing ? 'all' : filter;
   const count = countMatchingDays(historySet, secondaryHistorySet, String(year), visibleFilter);
+
+  const monthProps = {
+    primary: historySet,
+    secondary: secondaryHistorySet,
+    today: todayString,
+    filter: visibleFilter,
+    secondaryHabitName,
+    disabled: isSaving,
+    onDayPress: isEditing ? editDay : undefined,
+  };
 
   const handleEditPress = () => {
     Alert.alert(
@@ -187,115 +155,62 @@ export default function YearScreen() {
         </View>
       ) : (
         <View style={styles.filters}>
-          <CalendarFilter value={filter} onChange={setFilter} secondaryHabitName={secondaryHabitName} />
+          <CalendarControls
+            filter={filter}
+            onFilterChange={setFilter}
+            view={view}
+            onViewChange={setView}
+            secondaryHabitName={secondaryHabitName}
+          />
         </View>
       )}
-      <FlatList
-        data={monthRows}
-        extraData={[visibleFilter, isEditing, histories]}
-        keyExtractor={(row) => row.key}
-        contentContainerStyle={[styles.content, isEditing && styles.contentEditing]}
-        initialNumToRender={2}
-        maxToRenderPerBatch={2}
-        windowSize={3}
-        removeClippedSubviews={false}
-        showsVerticalScrollIndicator={false}
-        renderItem={({ item: row }) => (
-          <View style={styles.monthRow}>
-            {row.months.map((month) => (
-              <View key={month.key} style={styles.monthCard}>
-                <Text style={styles.monthTitle}>{month.title}</Text>
-                <View style={styles.weekRow}>
-                  {DAY_HEADERS.map((label, index) => (
-                    <Text key={index} style={styles.dayHeader}>{label}</Text>
-                  ))}
+
+      {view === 'all' && !isEditing ? (
+        <View style={styles.overview}>
+          {months.map((month, index) => (
+            <TouchableOpacity
+              key={month.key}
+              accessibilityRole="button"
+              accessibilityLabel={`View ${month.title} in detail`}
+              activeOpacity={0.75}
+              onPress={() => {
+                firstMonth.current = Math.min(index, LAST_START);
+                setView('three');
+              }}
+              style={styles.overviewMonth}
+            >
+              <YearMonth month={month} compact {...monthProps} />
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : (
+        <View
+          style={styles.monthList}
+          onLayout={({ nativeEvent }) => setMonthHeight(nativeEvent.layout.height / VISIBLE_MONTHS)}
+        >
+          {monthHeight > 0 && (
+            <FlatList
+              key={monthHeight}
+              data={months}
+              initialNumToRender={VISIBLE_MONTHS}
+              initialScrollIndex={firstMonth.current}
+              getItemLayout={(_, index) => ({ index, length: monthHeight, offset: index * monthHeight })}
+              snapToInterval={monthHeight}
+              decelerationRate="fast"
+              windowSize={3}
+              onScroll={({ nativeEvent }) => {
+                const index = Math.round(nativeEvent.contentOffset.y / monthHeight);
+                firstMonth.current = Math.max(0, Math.min(index, LAST_START));
+              }}
+              renderItem={({ item }) => (
+                <View style={[styles.monthSlot, { height: monthHeight }]}>
+                  <YearMonth month={item} compact={false} {...monthProps} />
                 </View>
-
-                {month.weeks.map((week, weekIndex) => (
-                  <View key={weekIndex} style={styles.weekRow}>
-                    {week.map((cell, dayIndex) => {
-                      if (!cell.date || cell.day === null) {
-                        return <View key={dayIndex} style={styles.dayCell} />;
-                      }
-
-                      const dateString = cell.date;
-                      const primaryIsCheckedIn = historySet.has(dateString);
-                      const secondaryIsCheckedIn = secondaryHistorySet.has(dateString);
-                      const state = getDayState(primaryIsCheckedIn, secondaryIsCheckedIn);
-                      const muted = !matchesFilter(state, visibleFilter);
-                      const hasCheckin = !muted && state !== 'none';
-                      const isComplete = state === 'both';
-                      const isToday = dateString === todayString;
-                      const isFuture = dateString > todayString;
-                      const missed = !muted && !hasCheckin && !isFuture && (!isToday || isEditing);
-                      const highlightToday = !muted && isToday && !hasCheckin && !isEditing;
-                      const label = dateString + ', ' + (isFuture ? 'future' : dayLabel(state, secondaryHabitName));
-                      const dayStyle = [
-                        styles.dayCell,
-                        missed && styles.missedDay,
-                        (muted || isFuture) && styles.futureDay,
-                        isEditing && !isFuture && styles.editableDay,
-                      ];
-                      const dayContent = (
-                        <>
-                          {highlightToday && (
-                            <View collapsable={false} pointerEvents="none" style={styles.today} />
-                          )}
-                          {hasCheckin && (
-                            <LiquidFill borderRadius={4} state={state} />
-                          )}
-                          <View collapsable={false} pointerEvents="none" style={styles.dayForeground}>
-                            <Text
-                              style={[
-                                styles.dayText,
-                                hasCheckin && isComplete && styles.checkedDayText,
-                                hasCheckin && !isComplete && styles.halfDayText,
-                                missed && styles.missedDayText,
-                                highlightToday && styles.todayText,
-                              ]}
-                            >
-                              {cell.day}
-                            </Text>
-                          </View>
-                        </>
-                      );
-
-                      if (!isEditing || isFuture) {
-                        return (
-                          <View
-                            key={dayIndex}
-                            accessible={!muted}
-                            aria-hidden={muted}
-                            accessibilityLabel={label}
-                            style={dayStyle}
-                          >
-                            {dayContent}
-                          </View>
-                        );
-                      }
-
-                      return (
-                        <TouchableOpacity
-                          key={dayIndex}
-                          accessibilityRole="button"
-                          accessibilityLabel={label}
-                          accessibilityHint="Cycle through secondary only, Fitness only, both and neither"
-                          disabled={isSaving}
-                          activeOpacity={0.65}
-                          onPress={() => setHistories((current) => cycleDay(current, dateString))}
-                          style={dayStyle}
-                        >
-                          {dayContent}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                ))}
-              </View>
-            ))}
-          </View>
-        )}
-      />
+              )}
+            />
+          )}
+        </View>
+      )}
 
       {isEditing && (
         <View style={styles.editActions}>
@@ -396,22 +311,29 @@ const useStyles = createThemedStyles((colors) => ({
     fontSize: 10,
     letterSpacing: 0.8,
   },
-  filters: { paddingHorizontal: spacing.md },
-  content: { paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
-  contentEditing: {
-    paddingBottom: 120,
+  filters: {
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
   },
+  monthList: { flex: 1, paddingHorizontal: spacing.md },
+  monthSlot: { paddingBottom: spacing.sm },
+  overview: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: spacing.sm,
+    paddingBottom: spacing.sm,
+  },
+  overviewMonth: { width: '33.333%', height: '25%', padding: 3 },
   editActions: {
-    position: 'absolute',
-    right: spacing.md,
-    bottom: spacing.md,
-    left: spacing.md,
     flexDirection: 'row',
     gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
   },
   editAction: {
     flex: 1,
-    height: 48,
+    height: 44,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -439,77 +361,4 @@ const useStyles = createThemedStyles((colors) => ({
   confirmButtonText: {
     color: colors.bg,
   },
-  monthRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  monthCard: {
-    width: '49%',
-    padding: spacing.sm,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: colors.borderSelf,
-  },
-  monthTitle: {
-    marginBottom: spacing.sm,
-    color: colors.textSecondary,
-    fontFamily: fonts.bold,
-    fontSize: 10,
-    letterSpacing: 1,
-  },
-  weekRow: { flexDirection: 'row', gap: 3, marginBottom: 3 },
-  dayHeader: {
-    flex: 1,
-    textAlign: 'center',
-    color: colors.textMuted,
-    fontFamily: fonts.medium,
-    fontSize: 6,
-  },
-  dayCell: {
-    flex: 1,
-    aspectRatio: 1,
-    borderRadius: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  editableDay: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-  },
-  missedDay: { backgroundColor: colors.danger },
-  today: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  futureDay: { backgroundColor: 'rgba(255, 255, 255, 0.04)' },
-  dayForeground: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1,
-    elevation: 1,
-  },
-  dayText: { color: colors.textMuted, fontFamily: fonts.medium, fontSize: 7 },
-  checkedDayText: { color: colors.bg, fontFamily: fonts.bold },
-  halfDayText: {
-    color: '#ffffff',
-    fontFamily: fonts.bold,
-    textShadowColor: '#000000',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 2,
-  },
-  missedDayText: { color: '#ffffff', fontFamily: fonts.bold },
-  todayText: { color: colors.primary, fontFamily: fonts.bold },
 }));

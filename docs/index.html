@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MinFit — A free, private habit tracker for Android</title>
+  <meta name="description" content="Track your workouts and one more daily habit. Build streaks, see your year in color and keep a private journal. Free, open source and offline on Android.">
+  <meta name="theme-color" content="#faf8ef">
+  <link rel="canonical" href="https://alimusavi8.github.io/MinFit/">
+  <meta property="og:title" content="MinFit — Small habits. Big streaks.">
+  <meta property="og:description" content="A free, private habit tracker for Android. Two habits, a color-coded calendar and an on-device journal.">
+  <meta property="og:image" content="https://alimusavi8.github.io/MinFit/images/share.png">
+  <meta property="og:url" content="https://alimusavi8.github.io/MinFit/">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="images/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body id="top">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="arrow" viewBox="0 0 24 24">
+      <path d="M12 3v17M4 12l8 8 8-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="android" viewBox="0 0 32 22">
+      <path fill="currentColor" fill-rule="evenodd" d="M.5 21A15.6 15.6 0 0 1 8.1 8.1L4.7 2.2a1 1 0 0 1 1.7-1L9.9 7a15 15 0 0 1 12.2 0l3.5-5.8a1 1 0 0 1 1.7 1l-3.4 5.9A15.6 15.6 0 0 1 31.5 21ZM9 16a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm14 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/>
+    </symbol>
+    <symbol id="spark" viewBox="0 0 64 74">
+      <path d="M32 2C28 25 25 31 2 37c23 4 27 12 30 35 5-23 7-30 30-35C39 31 37 25 32 2Z" fill="currentColor" stroke="#151510" stroke-width="3.5" stroke-linejoin="round"/>
+    </symbol>
+  </svg>
+  <header class="wrap">
+    <a class="logo" href="#top"><img src="images/mark.svg" alt="" width="49" height="34">MinFit</a>
+    <a class="button small" href="https://github.com/AliMusavi8/MinFit/releases/latest/download/app-release.apk">Download <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+    <button type="button" class="menu" aria-label="Navigation menu" aria-controls="navigation" aria-expanded="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+    </button>
+    <nav id="navigation" aria-label="Main">
+      <a href="#features">How it works</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/AliMusavi8/MinFit">GitHub <svg class="external" aria-hidden="true"><use href="#arrow"/></svg></a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero wrap" aria-labelledby="headline">
+      <div class="pitch">
+        <h1 id="headline">Small habits.<br>Big <span>streaks.<svg aria-hidden="true" viewBox="0 0 395 32" preserveAspectRatio="none"><path d="M3 23Q124-5 384 6l9 9Q198 10 82 24L12 31Z"/><path d="M104 26Q244 6 372 20L365 25Q256 16 104 30Z"/></svg></span></h1>
+        <p>Track your workouts and one more daily habit with MinFit. A free, private habit tracker for Android.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/AliMusavi8/MinFit/releases/latest/download/app-release.apk"><svg class="android" aria-hidden="true"><use href="#android"/></svg>Download for Android</a>
+          <a class="tour" href="#features">See how it works <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+      </div>
+      <div class="art" aria-hidden="true">
+        <svg class="spark one"><use href="#spark"/></svg>
+        <svg class="spark two"><use href="#spark"/></svg>
+        <svg class="spark three"><use href="#spark"/></svg>
+        <img width="1254" height="1254" src="images/runner.webp" fetchpriority="high" alt="">
+      </div>
+    </section>
+    <div class="strip">
+      <ul><li>100% free</li><li>Works offline</li><li>No accounts</li><li>No ads</li><li>Open source</li></ul>
+    </div>
+    <section class="features wrap" id="features" aria-labelledby="feature-title">
+      <div class="copy">
+        <h2 id="feature-title">Inside MinFit.</h2>
+        <div class="steps">
+          <div class="step">
+            <h3><button type="button" aria-expanded="true" aria-controls="check-in"><span>01</span>Hold to check in</button></h3>
+            <p id="check-in">Hold the orb for three seconds after a workout. Flip the lever to log your second habit, like reading. Each has its own color and streak.</p>
+          </div>
+          <div class="step">
+            <h3><button type="button" aria-expanded="false" aria-controls="calendar"><span>02</span>See your year in color</button></h3>
+            <p id="calendar">Green marks a workout. Purple marks your other habit. Filter the calendar to find days you did just one or both, three months at a time or all year.</p>
+          </div>
+          <div class="step">
+            <h3><button type="button" aria-expanded="false" aria-controls="notes"><span>03</span>Keep a private journal</button></h3>
+            <p id="notes">Write down your last set, a new personal best or how the run felt. Your notes and check-ins stay on your phone until you export them.</p>
+          </div>
+        </div>
+      </div>
+      <div class="demo">
+        <svg class="spark one" aria-hidden="true"><use href="#spark"/></svg>
+        <svg class="spark two" aria-hidden="true"><use href="#spark"/></svg>
+        <div class="phone">
+          <img src="images/daily.png" alt="MinFit home showing a 21-day streak and weekly check-ins" width="720" height="1560" loading="lazy">
+          <img src="images/calendar.png" alt="Three months of green and purple check-ins with filter and view controls" width="720" height="1560" loading="lazy" hidden>
+          <img src="images/journal.png" alt="MinFit journal with sample workout and reading notes" width="720" height="1560" loading="lazy" hidden>
+        </div>
+      </div>
+    </section>
+    <section id="faq" class="faq">
+      <div class="wrap">
+        <h2>Questions?</h2>
+        <div>
+          <details>
+            <summary>How do I install MinFit?</summary>
+            <p>Download the APK from this page on an ARM64 Android phone. Open the file and follow the Android installation prompts. If asked, allow installs from your browser for this installation. You can turn that permission off afterward.</p>
+          </details>
+          <details>
+            <summary>Can I update without losing my streaks?</summary>
+            <p>Use <strong>Settings → Export data</strong> to save a backup first. Open the latest APK and choose <strong>Update</strong>. Keep the existing app installed. Uninstalling it erases its local data.</p>
+          </details>
+          <details>
+            <summary>Can I change my second habit?</summary>
+            <p>Yes. Fitness is always green. Name the purple habit in Settings. Renaming it keeps the check-ins you already logged.</p>
+          </details>
+          <details>
+            <summary>What if I forget to check in?</summary>
+            <p>Open Monthly Consistency on Home, tap <strong>12 Months</strong> and choose <strong>Edit</strong>. Tap a date to change which habits you completed, then save your changes.</p>
+          </details>
+          <details>
+            <summary>Can I move my data to a new phone?</summary>
+            <p>In Settings, choose <strong>Export data</strong> and transfer the backup file to your new phone. Choose <strong>Import data</strong> there and restart MinFit. Importing replaces the streaks and notes on that device.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+    <section class="download">
+      <h2>Day one starts here.</h2>
+      <a class="button primary" href="https://github.com/AliMusavi8/MinFit/releases/latest/download/app-release.apk"><svg class="android" aria-hidden="true"><use href="#android"/></svg>Download for Android</a>
+      <a class="release" href="https://github.com/AliMusavi8/MinFit/releases/latest">ARM64 APK · Release notes <svg class="external" aria-hidden="true"><use href="#arrow"/></svg></a>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a class="logo" href="#top"><img src="images/mark.svg" alt="" width="49" height="34">MinFit</a>
+    <a href="https://github.com/AliMusavi8/MinFit">GitHub</a>
+    <a href="https://github.com/AliMusavi8/MinFit/issues">Report an issue</a>
+    <a href="https://github.com/AliMusavi8/MinFit/blob/main/LICENSE">MIT License</a>
+  </footer>
+</body>
+</html>

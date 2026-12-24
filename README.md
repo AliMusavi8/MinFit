@@ -14,6 +14,8 @@
   </p>
 
   <p>
+    <a href="https://alimusavi8.github.io/MinFit/">Website</a> ·
+    <a href="https://github.com/AliMusavi8/MinFit/releases/latest/download/app-release.apk">Download Android APK</a> ·
     <a href="#features">Features</a> ·
     <a href="#tech-stack">Tech stack</a>
   </p>
@@ -31,7 +33,7 @@ MinFit helps you build two daily habits without accounts, subscriptions, or unne
 
 ## Features
 
-- Two-habit check-ins through a swipeable, hold-to-complete orb
+- Two-habit check-ins with a lever and a hold-to-complete orb
 - Separate current and best streaks for each habit
 - Weekly, monthly, and yearly consistency views
 - Editable check-in history with half- and full-day progress

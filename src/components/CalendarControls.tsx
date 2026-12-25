@@ -1,7 +1,7 @@
 import React, { startTransition, useEffect, useState } from 'react';
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { dayLabel, DayFilter, DayState } from '../lib/calendar';
+import { DayFilter, DayState } from '../lib/calendar';
 import { createThemedStyles, fonts, radius, spacing, useHabitTheme } from '../lib/theme';
 import { LiquidFill } from './LiquidFill';
 
@@ -28,8 +28,8 @@ export function CalendarControls({
   const close = () => setMenu(null);
   const filters: Record<DayFilter, Option> = {
     all: { label: 'All days' },
-    primary: { label: dayLabel('primary', secondaryHabitName), icon: 'primary' },
-    secondary: { label: dayLabel('secondary', secondaryHabitName), icon: 'secondary' },
+    primary: { label: 'Fitness', icon: 'primary' },
+    secondary: { label: secondaryHabitName, icon: 'secondary' },
     both: { label: 'Both habits', icon: 'both' },
   };
   const views: Record<CalendarView, Option> = {

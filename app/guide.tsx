@@ -9,7 +9,7 @@ const GUIDE_ITEMS = [
   'Flip the lever to switch between Fitness (green) and your second habit (purple).',
   'Press and hold the orb for 3 seconds to complete the selected habit.',
   'In the calendar, the bottom half of each day turns green for Fitness. The top half turns purple for your second habit.',
-  'On Home, open Monthly Consistency and tap 12 Months. Use the filter dropdown to see all check-ins, either habit alone, or both together.',
+  'On Home, open Monthly Consistency and tap 12 Months. Choose a habit to see every day you completed it, including days you completed both. Choose Both habits to see just those shared days, or All days to clear the filter.',
   'Scroll vertically to browse three months at a time, or choose All months for an overview. Tap a month in the overview to see its dates up close.',
   'Tap Edit on the 12 Months screen to change your streak history.',
 ];

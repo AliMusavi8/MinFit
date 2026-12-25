@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { groupMatchingDays, cycleDay, getDayState, getMonths, matchesFilter } from '../src/lib/calendar.ts';
 
-test('each half-day filter excludes full days and the other half', () => {
+test('each habit filter includes shared days and excludes days with just the other habit', () => {
   for (const [fitness, second, expected] of [
     [false, false, 'none'],
     [true, false, 'primary'],
@@ -12,9 +12,9 @@ test('each half-day filter excludes full days and the other half', () => {
     const state = getDayState(fitness, second);
     assert.equal(state, expected);
     assert.ok(matchesFilter(state, 'all'));
-    for (const filter of ['primary', 'secondary', 'both']) {
-      assert.equal(matchesFilter(state, filter), expected === filter);
-    }
+    assert.equal(matchesFilter(state, 'primary'), fitness);
+    assert.equal(matchesFilter(state, 'secondary'), second);
+    assert.equal(matchesFilter(state, 'both'), fitness && second);
   }
 });
 
@@ -24,9 +24,13 @@ test('active and filtered totals count distinct dates in the selected month or y
   const totals = (period) => ['all', 'primary', 'secondary', 'both'].map(
     (filter) => groupMatchingDays(fitness, second, period, filter).count,
   );
-  assert.deepEqual(totals('2024-02'), [3, 1, 1, 1]);
-  assert.deepEqual(totals('2024'), [4, 2, 1, 1]);
+  assert.deepEqual(totals('2024-02'), [3, 2, 2, 1]);
+  assert.deepEqual(totals('2024'), [4, 3, 2, 1]);
   assert.deepEqual(totals('2025'), [0, 0, 0, 0]);
+  for (const filter of ['primary', 'secondary', 'both', 'all']) {
+    const { byMonth } = groupMatchingDays(fitness, second, '2024', filter);
+    assert.equal(byMonth.get('2024-02').get('2024-02-29'), 'both');
+  }
   const { byMonth } = groupMatchingDays(fitness, second, '2024', 'both');
   assert.deepEqual([...byMonth.keys()], ['2024-02']);
   assert.deepEqual([...byMonth.get('2024-02')], [['2024-02-29', 'both']]);

@@ -43,7 +43,7 @@ export function getDayState(primary: boolean, secondary: boolean): DayState {
 }
 
 export function matchesFilter(state: DayState, filter: DayFilter) {
-  return filter === 'all' || state === filter;
+  return filter === 'all' || state === 'both' || state === filter;
 }
 
 // Build the month grids and their total from the same distinct dates.
